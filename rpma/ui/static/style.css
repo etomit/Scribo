@@ -95,3 +95,4 @@ details.more { margin-top: 16px; } details.more summary { cursor: pointer; color
 .player a { padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; color: var(--text); text-decoration: none; white-space: nowrap; }
 .player a:hover { background: var(--accent-2); }
 .maj-banner { padding: 8px 18px; background: var(--accent-2); border-bottom: 1px solid var(--border); font-size: 13px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.first-run { margin: 0 0 14px; padding: 10px 14px; border-radius: 8px; background: var(--accent-2); border: 1px solid var(--border); }

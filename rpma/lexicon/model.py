@@ -116,9 +116,10 @@ class Lexicon:
 
     # -- chargement ---------------------------------------------------------
     @classmethod
-    def load(cls, knowledge_dir: str | Path) -> "Lexicon":
+    def load(cls, knowledge_dir: str | Path, agents_path: str | Path | None = None) -> "Lexicon":
+        """agents_path : autre liste d'agents (les tests utilisent tests/data/agents_exemple.yaml)."""
         kd = Path(knowledge_dir)
-        lp, ap = kd / "lexique.yaml", kd / "agents.yaml"
+        lp, ap = kd / "lexique.yaml", Path(agents_path) if agents_path else kd / "agents.yaml"
         data = yaml.safe_load(lp.read_text(encoding="utf-8")) if lp.exists() else {}
         adata = yaml.safe_load(ap.read_text(encoding="utf-8")) if ap.exists() else {}
         return cls.from_dicts(data or {}, adata or {}, lp, ap)

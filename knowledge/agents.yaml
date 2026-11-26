@@ -1,34 +1,11 @@
 # Agents connus : matricule, nom RP, grade, surnoms oraux et empreinte vocale.
-# Fichier modifié par l'interface (onglet « Agents ») ; vous pouvez aussi l'éditer à la main.
+# Fichier modifié par l'interface (onglet « Agents & voix ») ; vous pouvez aussi l'éditer à la main.
 #
 #   matricule : numéro annoncé en radio (« 59 de Dispatch »)
-#   nom       : nom RP complet, tel qu'il doit apparaître dans le compte rendu
+#   nom       : nom RP complet, tel qu'il doit apparaître dans le récap
 #   surnoms   : façons de l'appeler à l'oral (prénom, diminutif…)
 #   empreinte : créé automatiquement par « Enregistrer la voix » (knowledge/voix/<matricule>.npy)
 #   moi: true : VOUS (piste micro). Un seul agent doit avoir moi: true.
 #
-# Les agents ci-dessous sont des EXEMPLES (ils servent aussi au jeu de test) :
-# remplacez-les par les vôtres.
-agents:
-  - matricule: "60"
-    nom: Alex Mercier
-    grade: Sergent II
-    service: LSPD
-    surnoms: [Alex, Mercier]
-    moi: true
-  - matricule: "59"
-    nom: Jordan Kessler
-    grade: Officier III
-    service: LSPD
-    surnoms: [Jordan, Kessler]
-  - matricule: "42"
-    nom: Camille Navarro
-    grade: Lieutenant I
-    service: LSPD
-    surnoms: [Camille, Navarro, mon lieutenant]
-  - matricule: "71"
-    nom: Hugo Brennan
-    grade: Officier II
-    service: LSPD
-    unite: HSP
-    surnoms: [Hugo, Brennan]
+# Commencez par vous ajouter (case « C'est moi »), puis les agents de votre service.
+agents: []

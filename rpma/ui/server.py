@@ -139,6 +139,7 @@ def create_app(services: Services) -> FastAPI:
                            "pause": s.cfg.interface.raccourci_pause},
             "jobs": s.jobs,
             "version": __version__,
+            "moi_defini": s.lexicon.me() is not None,
             "maj": maj_state(),
             "historique": list(s.bus.history)[-80:],
         }

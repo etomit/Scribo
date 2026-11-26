@@ -111,6 +111,7 @@ async function poll() {
       + ` · LLM ${e.llm_modele} ${e.ollama ? "✔" : "(Ollama arrêté)"}`;
     liveMode(e.direct, e.session);
     majBanner(e);
+    $("#first-run").classList.toggle("hidden", e.moi_defini !== false);
     $("#hotkeys").textContent = `Raccourcis globaux (même en jeu) : ${prettyKey(e.raccourcis.demarrer_arreter)} = démarrer/arrêter · ${prettyKey(e.raccourcis.pause)} = pause`;
     $("#chk-consent").checked = $("#chk-consent").checked || e.consentement;
     const s = e.session;

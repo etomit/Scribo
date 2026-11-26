@@ -88,6 +88,8 @@ def main():
 
     tmp = Path(tempfile.mkdtemp(prefix="rpma_eval_"))
     shutil.copytree(ROOT / "knowledge", tmp / "knowledge", ignore=shutil.ignore_patterns("voix"))
+    # le jeu de test utilise les agents d'exemple (Mercier, Kessler, Navarro, Brennan), pas la liste réelle
+    shutil.copyfile(ROOT / "tests" / "data" / "agents_exemple.yaml", tmp / "knowledge" / "agents.yaml")
     cfg = Config.load()
     cfg["general"]["dossier_knowledge"] = str(tmp / "knowledge")
     cfg["general"]["dossier_reunions"] = str(tmp / "reunions")

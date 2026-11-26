@@ -78,6 +78,43 @@ def _wait_pid(pid: int, timeout: float = 60.0) -> None:
         time.sleep(3)
 
 
+def splash(version: str):
+    """Petite fenêtre affichée pendant l'installation d'une mise à jour (logo, barre animée)."""
+    import tkinter as tk
+    from pathlib import Path
+    from tkinter import ttk
+
+    bg, fg, sub = "#14244f", "#ffffff", "#b9c6e8"
+    w = tk.Tk()
+    w.title(TITLE)
+    w.overrideredirect(True)
+    w.configure(bg=bg, highlightthickness=1, highlightbackground="#e8b931")
+    box = tk.Frame(w, bg=bg, padx=26, pady=20)
+    box.pack()
+    logo = Path(__file__).parent / "ui" / "static" / "favicon.png"
+    if logo.exists():
+        w._logo = tk.PhotoImage(file=str(logo))
+        tk.Label(box, image=w._logo, bg=bg).grid(row=0, column=0, rowspan=3, padx=(0, 18))
+    tk.Label(box, text="Scribo", fg=fg, bg=bg, font=("Segoe UI Semibold", 16)).grid(row=0, column=1, sticky="w")
+    tk.Label(box, text=f"Mise à jour vers la version {version}…", fg=fg, bg=bg,
+             font=("Segoe UI", 11)).grid(row=1, column=1, sticky="w")
+    tk.Label(box, text="Ne fermez rien : Scribo redémarre tout seul.", fg=sub, bg=bg,
+             font=("Segoe UI", 9)).grid(row=2, column=1, sticky="w")
+    st = ttk.Style(w)
+    st.theme_use("clam")
+    st.configure("S.Horizontal.TProgressbar", troughcolor="#0b1530", background="#e8b931", bordercolor=bg,
+                 lightcolor="#e8b931", darkcolor="#e8b931")
+    bar = ttk.Progressbar(box, mode="indeterminate", length=300, style="S.Horizontal.TProgressbar")
+    bar.grid(row=3, column=0, columnspan=2, pady=(16, 0), sticky="we")
+    bar.start(12)
+    w.update_idletasks()
+    x = (w.winfo_screenwidth() - w.winfo_width()) // 2
+    y = (w.winfo_screenheight() - w.winfo_height()) // 2
+    w.geometry(f"+{x}+{y}")
+    w.attributes("-topmost", True)
+    return w
+
+
 def _update_with_splash(root, rel) -> bool:
     """Installe la mise à jour en affichant une petite fenêtre « Mise à jour… »."""
     import threading
@@ -95,19 +132,7 @@ def _update_with_splash(root, rel) -> bool:
     t = threading.Thread(target=work, daemon=True)
     t.start()
     try:
-        import tkinter as tk
-
-        w = tk.Tk()
-        w.title(TITLE)
-        w.overrideredirect(True)
-        w.configure(bg="#14244f")
-        tk.Label(w, text=f"Scribo — mise à jour vers la version {rel['version']}…", fg="white", bg="#14244f",
-                 font=("Segoe UI", 12), padx=28, pady=22).pack()
-        w.update_idletasks()
-        x = (w.winfo_screenwidth() - w.winfo_width()) // 2
-        y = (w.winfo_screenheight() - w.winfo_height()) // 2
-        w.geometry(f"+{x}+{y}")
-        w.attributes("-topmost", True)
+        w = splash(rel["version"])
 
         def poll():
             if t.is_alive():
