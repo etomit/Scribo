@@ -1,0 +1,32 @@
+# Environnements et caches
+.venv/
+.venv-linux/
+.uv/
+__pycache__/
+*.pyc
+.pytest_cache/
+/models/
+/data/
+install.log
+
+# Données personnelles : réunions et empreintes vocales
+reunions/*
+!reunions/.gitkeep
+knowledge/voix/
+knowledge/*.bak
+
+# Jeu de test régénérable (audio lourd) et résultats
+tests/data/testset/audio/
+tests/data/testset/inscription/
+tests/data/testset/resultats/
+
+# Secrets (le jeton HF est dans le Gestionnaire d'identifiants Windows)
+.env
+*.token
+capture_test.wav
+
+# Compilation native
+native/proccap/*.obj
+
+# Archives des versions publiées (tools/publier_version.py)
+dist/

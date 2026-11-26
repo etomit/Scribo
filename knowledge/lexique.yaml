@@ -1,0 +1,426 @@
+# =============================================================================
+# Lexique RP — serveur Baylife (LSPD / LSSD / LVPD / EMS…)
+# -----------------------------------------------------------------------------
+# Chaque terme :
+#   canonique  : la forme écrite attendue dans la transcription finale
+#   variantes  : ce que Whisper risque d'écrire à l'oral (insensible à la casse,
+#                aux accents et aux séparateurs : « l s p d » = « l-s-p-d »)
+#   definition : sert au glossaire du compte rendu et à la relecture LLM
+#   categorie  : service | unite | grade | lieu | poste | canal | procedure | terme | alphabet
+#   priorite   : 1..10 — les plus hautes sont injectées dans le prompt de Whisper
+#   flou       : (optionnel) true/false pour forcer/interdire la correspondance approximative
+#
+# Les sigles épelés (« lspidi », « elle esse pé dé ») sont décodés automatiquement :
+# inutile de lister toutes les variantes d'épellation. Les codes radio aussi :
+# « dix-treize », « 10 13 », « ten-thirteen » -> 10-13 sans rien ajouter.
+#
+# Le fichier est relu automatiquement à chaque modification (pas besoin de redémarrer).
+# Source : SOP LSPD (MàJ 25/10/2026), formation dispatch, guide législatif Baylife.
+# =============================================================================
+version: 1
+
+termes:
+  # ---------------------------------------------------------------- Services
+  - canonique: LSPD
+    variantes: ["lspidi", "elle esse pé dé", "l s p d", "el es pi di", "LSPD", "elspidi", "ls pd"]
+    definition: "Los Santos Police Department — police de la ville de Los Santos"
+    categorie: service
+    priorite: 10
+  - canonique: LSSD
+    variantes: ["lsesdi", "elle esse esse dé", "l s s d", "el es es di", "ls sd"]
+    definition: "Los Santos Sheriff Department — bureau du shérif (comté)"
+    categorie: service
+    priorite: 10
+  - canonique: LVPD
+    variantes: ["elvipidi", "elle vé pé dé", "l v p d", "el vi pi di"]
+    definition: "Las Venturas Police Department"
+    categorie: service
+    priorite: 8
+  - canonique: SASP
+    variantes: ["esse a esse pé", "s a s p", "es ei es pi"]
+    definition: "San Andreas State Police — police d'État"
+    categorie: service
+    priorite: 7
+  - canonique: BCSO
+    variantes: ["bé cé esse o", "b c s o", "bi si es o", "bcso"]
+    definition: "Blaine County Sheriff's Office"
+    categorie: service
+    priorite: 6
+  - canonique: FDO
+    variantes: ["f d o", "effe dé o"]
+    definition: "Forces de l'ordre (LSPD, LSSD, SASP, LVPD)"
+    categorie: service
+    priorite: 6
+  - canonique: EMS
+    variantes: ["e m s", "eu emme esse", "i èm ès", "aimesse", "i m s", "OMS", "e m e s"]
+    definition: "Emergency Medical Services — secours médicaux"
+    categorie: service
+    priorite: 10
+  - canonique: LSMC
+    variantes: ["elle esse emme cé", "l s m c", "el es em si"]
+    definition: "Los Santos Medical Center — hôpital (direction « 10-18 »)"
+    categorie: service
+    priorite: 9
+  - canonique: SSMC
+    variantes: ["esse esse emme cé", "s s m c", "es es em si"]
+    definition: "Sandy Shores Medical Center — hôpital de Sandy Shores"
+    categorie: service
+    priorite: 8
+  - canonique: LSFD
+    variantes: ["elle esse effe dé", "l s f d", "el es ef di"]
+    definition: "Los Santos Fire Department — pompiers (canal Quebec, 10-53)"
+    categorie: service
+    priorite: 8
+  - canonique: LVFD
+    variantes: ["elle vé effe dé", "l v f d"]
+    definition: "Las Venturas Fire Department"
+    categorie: service
+    priorite: 5
+  - canonique: FIB
+    variantes: ["f i b", "effe i bé", "èf aï bi"]
+    definition: "Federal Investigation Bureau"
+    categorie: service
+    priorite: 7
+  - canonique: NOOSE
+    variantes: ["nouse", "nousse", "nooze", "n o o s e", "N.O.O.S.E"]
+    definition: "National Office of Security Enforcement — unité d'intervention à haut risque"
+    categorie: unite
+    priorite: 9
+  - canonique: DOA
+    variantes: ["d o a", "dé o a", "di o ei"]
+    definition: "Unité d'enquête (lutte anti-drogue, filature, interrogatoire), liée au bureau des procureurs"
+    categorie: unite
+    priorite: 8
+  - canonique: HSP
+    variantes: ["h s p", "ache esse pé", "eitch es pi", "High Speed Patrol"]
+    definition: "High Speed Patrol — unité routière (interceptions à grande vitesse)"
+    categorie: unite
+    priorite: 8
+  - canonique: CIR
+    variantes: ["c i r", "cé i erre", "si aille ar", "Centre d'Instruction et de Recrutement"]
+    definition: "Centre d'Instruction et de Recrutement (pôles recrutement, intégration, supervision, académique)"
+    categorie: unite
+    priorite: 9
+  - canonique: discussion CIR
+    variantes: ["discu CIR", "disque UCIR", "disque u CIR", "disque CIR", "disc UCIR", "discut CIR", "discute CIR", "discu c i r"]
+    definition: "Discussion avec le CIR, prérequis vérifié en réunion d'avis"
+    categorie: procedure
+    priorite: 9
+  - canonique: K-9
+    variantes: ["k9", "k 9", "ka neuf", "kay nine", "canine", "cay nine"]
+    definition: "Unité / habilitation cynophile"
+    categorie: unite
+    priorite: 7
+  - canonique: Coast Guard
+    variantes: ["coast gard", "côte garde", "coste guard"]
+    definition: "Habilitation garde-côtes"
+    categorie: unite
+    priorite: 5
+  - canonique: Gruppe 6
+    variantes: ["groupe 6", "groupe six", "gruppe six", "G6", "groupe sechs"]
+    definition: "Gruppe 6 — société de sécurité privée (canal G6, 10-34)"
+    categorie: service
+    priorite: 5
+  - canonique: Bobcat Security
+    variantes: ["bob cat", "bobcat"]
+    definition: "Société de sécurité privée (canal Bobcat, 10-34)"
+    categorie: service
+    priorite: 5
+  - canonique: SecuroServ
+    variantes: ["securo serv", "sécuro serve", "securoserve"]
+    definition: "Société de sécurité (10-34)"
+    categorie: service
+    priorite: 4
+  - canonique: Hayes
+    variantes: ["hays", "haize", "Hayes Autos"]
+    definition: "Dépanneur Hayes (canal Zulu, 10-51)"
+    categorie: service
+    priorite: 5
+
+  # ------------------------------------------------------- Procédures, outils
+  - canonique: Sandy Shores
+    variantes: ["sandy shore", "sandi shores", "sandychores", "samedi show", "samedi shore"]
+    definition: "Ville du comté (désert)"
+    categorie: lieu
+    priorite: 7
+  - canonique: SOP
+    variantes: ["s o p", "esse o pé", "es o pi", "Standard Operating Procedure"]
+    definition: "Standard Operating Procedures — règlement intérieur et procédures du LSPD"
+    categorie: procedure
+    priorite: 9
+  - canonique: RTO
+    variantes: ["r t o", "erre té o", "ar ti o", "Radio Traffic Only"]
+    definition: "Radio Traffic Only — discipline radio (transmissions courtes, codes obligatoires)"
+    categorie: procedure
+    priorite: 9
+  - canonique: CAD
+    variantes: ["c a d", "cé a dé", "si ei di", "Computer Aided Dispatch"]
+    definition: "Computer Aided Dispatch — outil d'affectation des patrouilles"
+    categorie: procedure
+    priorite: 8
+  - canonique: dispatch
+    variantes: ["dispatche", "dispache", "dis patch"]
+    definition: "Agent qui gère le trafic radio et les affectations (patrouille Oscar)"
+    categorie: procedure
+    priorite: 9
+  - canonique: auto-dispatch
+    variantes: ["autodispatch", "auto dispatch", "auto dispache"]
+    definition: "Fonctionnement sans dispatch : chaque unité s'affecte elle-même"
+    categorie: procedure
+    priorite: 6
+  - canonique: PPA
+    variantes: ["p p a", "pé pé a", "pi pi ei", "permis de port d'arme"]
+    definition: "Permis de Port d'Arme (formation P.P.A)"
+    categorie: procedure
+    priorite: 8
+  - canonique: PDC
+    variantes: ["p d c", "pé dé cé", "permis de chasse"]
+    definition: "Permis de chasse (mousquet, fusil de chasse)"
+    categorie: procedure
+    priorite: 6
+  - canonique: GAV
+    variantes: ["g a v", "gé a vé", "garde à vue"]
+    definition: "Garde à vue"
+    categorie: procedure
+    priorite: 8
+  - canonique: TIG
+    variantes: ["t i g", "té i gé", "travaux d'intérêt général"]
+    definition: "Travaux d'Intérêt Général (10 h de GAV = 1 h de TIG)"
+    categorie: procedure
+    priorite: 6
+  - canonique: SSN
+    variantes: ["s s n", "esse esse enne"]
+    definition: "Numéro de sécurité sociale (identification sur l'intranet)"
+    categorie: procedure
+    priorite: 5
+  - canonique: ADN
+    variantes: ["a d n", "a dé enne"]
+    definition: "Signature ADN"
+    categorie: procedure
+    priorite: 5
+  - canonique: DEFCON
+    variantes: ["def con", "défcone", "deffcon", "défcon"]
+    definition: "Niveau d'alerte (base 5) ; modifié uniquement en réunion de sécurité"
+    categorie: procedure
+    priorite: 8
+  - canonique: BIA
+    variantes: ["b i a", "bé i a"]
+    definition: "Habilitation B.I.A (licence Heaven), à partir de Sergent I"
+    categorie: procedure
+    priorite: 5
+  - canonique: BF 400
+    variantes: ["bf400", "bé effe 400", "bi ef 400", "bé effe quatre cents"]
+    definition: "Moto de la HSP ; habilitation à partir de Sergent I"
+    categorie: procedure
+    priorite: 5
+  - canonique: QQOCQP
+    variantes: ["q q o c q p"]
+    definition: "Méthode Qui, Quoi, Où, Comment, Quand, Pourquoi"
+    categorie: procedure
+    priorite: 3
+  - canonique: Miranda
+    variantes: ["droits miranda", "mirandas"]
+    definition: "Droits Miranda à lire lors de l'arrestation"
+    categorie: procedure
+    priorite: 6
+  - canonique: Eyefind
+    variantes: ["eye find", "aïe faïnde", "ailfind", "eyefinde"]
+    definition: "Intranet / plateforme de candidatures"
+    categorie: procedure
+    priorite: 5
+  - canonique: Signal 50
+    variantes: []
+    definition: "Déploiement opérationnel des unités dans une zone définie"
+    categorie: procedure
+    priorite: 7
+  - canonique: VIP
+    variantes: ["v i p", "vé i pé", "vi aï pi"]
+    definition: "Individu escorté après une fusillade (crime constaté ou mandat 10-30)"
+    categorie: procedure
+    priorite: 4
+  - canonique: Tazer
+    variantes: ["taser", "tézeur", "tazeur"]
+    definition: "Arme à impulsion électrique"
+    categorie: terme
+    priorite: 4
+
+  # ------------------------------------------------------------------- Grades
+  - {canonique: Cadet, categorie: grade, priorite: 6, definition: "Période d'essai, patrouille accompagné"}
+  - {canonique: Officier I, variantes: ["officier 1", "officier un"], categorie: grade, priorite: 6, definition: Grade LSPD}
+  - {canonique: Officier II, variantes: ["officier 2", "officier deux"], categorie: grade, priorite: 6, definition: Grade LSPD}
+  - {canonique: Officier III, variantes: ["officier 3", "officier trois"], categorie: grade, priorite: 6, definition: Grade LSPD}
+  - {canonique: Sergent I, variantes: ["sergent 1", "sergent un"], categorie: grade, priorite: 6, definition: Grade LSPD (sous-officier)}
+  - {canonique: Sergent II, variantes: ["sergent 2", "sergent deux"], categorie: grade, priorite: 6, definition: Grade LSPD (sous-officier)}
+  - {canonique: Sergent III, variantes: ["sergent 3", "sergent trois"], categorie: grade, priorite: 6, definition: "Grade LSPD ; peut donner des 10-90"}
+  - {canonique: Sergent-Chef, variantes: ["sergent chef"], categorie: grade, priorite: 6, definition: Responsable du terrain}
+  - {canonique: Lieutenant I, variantes: ["lieutenant 1", "lieutenant un"], categorie: grade, priorite: 6, definition: "Officier subalterne ; peut donner des 10-93"}
+  - {canonique: Lieutenant II, variantes: ["lieutenant 2", "lieutenant deux"], categorie: grade, priorite: 6, definition: "Officier subalterne ; communication externe"}
+  - {canonique: Capitaine, categorie: grade, priorite: 6, definition: "Responsable de tous les agents"}
+  - {canonique: Major, categorie: grade, priorite: 5, definition: "État-Major ★"}
+  - {canonique: Major-Chef, variantes: ["major chef"], categorie: grade, priorite: 5, definition: "État-Major ★★"}
+  - {canonique: Lieutenant Major, variantes: ["lieutenant-major"], categorie: grade, priorite: 5, definition: "État-Major ★★★"}
+  - {canonique: Commandant-Adjoint, variantes: ["commandant adjoint"], categorie: grade, priorite: 5, definition: "État-Major ★★★★"}
+  - {canonique: Commandant, categorie: grade, priorite: 6, definition: "État-Major ★★★★★, direction"}
+  - {canonique: État-Major, variantes: ["etat major", "état major"], categorie: grade, priorite: 5, definition: Haute hiérarchie}
+
+  # ------------------------------------------------------------ Canaux radio
+  - {canonique: Sierra 1, variantes: ["sierra un", "siera 1", "sierra one"], categorie: canal, priorite: 8, definition: "83001 — fréquence principale LSPD"}
+  - {canonique: Sierra 2, variantes: ["sierra deux"], categorie: canal, priorite: 5, definition: "83002 — fréquence secondaire LSPD"}
+  - {canonique: Sierra 3, variantes: ["sierra trois"], categorie: canal, priorite: 5, definition: "83003 — fréquence secondaire LSPD"}
+  - {canonique: Sierra 7, variantes: ["sierra sept"], categorie: canal, priorite: 5, definition: "83007 — CIR et accueil"}
+  - {canonique: Sierra 8, variantes: ["sierra huit"], categorie: canal, priorite: 4, definition: "83008 — sur ordre d'un supérieur"}
+  - {canonique: Sierra 9, variantes: ["sierra neuf"], categorie: canal, priorite: 4, definition: "83009 — entraînements d'unités et habilitations"}
+  - {canonique: Tango, categorie: canal, priorite: 4, definition: "83000 — interrogatoires LSPD"}
+  - {canonique: X-Ray, variantes: ["x ray", "ixe ré", "ix ray"], categorie: canal, priorite: 4, definition: "82000 — interrogatoires LSSD"}
+  - {canonique: Whiskey, variantes: ["whisky", "ouisqui"], categorie: canal, priorite: 4, definition: "82001-82004 — opérations communes LSSD"}
+  - {canonique: Ranger, categorie: canal, priorite: 3, definition: "81000-81002 — LSSD"}
+  - {canonique: Yankee, categorie: canal, priorite: 4, definition: "86000 — FDO/EMS pour les 10-52"}
+  - {canonique: Papa, categorie: canal, priorite: 3, definition: "86100 — FDO/Gouvernement pour les 10-36"}
+  - {canonique: Zulu, categorie: canal, priorite: 3, definition: "88000 — FDO/Hayes pour les 10-51"}
+  - {canonique: Uniform, categorie: canal, priorite: 3, definition: "88200 — FDO/Justice (juges)"}
+  - {canonique: Victor, categorie: canal, priorite: 3, definition: "88500 — FDO/Bureau du procureur"}
+  - {canonique: Quebec, variantes: ["québec"], categorie: canal, priorite: 3, definition: "90000 — LSFD pour les 10-53"}
+  - {canonique: Lima, categorie: canal, priorite: 3, definition: "91000-91004 — LVPD"}
+
+  # ----------------------------------------------- Patrouilles / nominations
+  - {canonique: Oscar, categorie: unite, priorite: 7, definition: "Nomination de la patrouille du dispatch"}
+  - {canonique: Alpha, categorie: unite, priorite: 5, definition: Nomination de patrouille}
+  - {canonique: Bravo, categorie: unite, priorite: 5, definition: Nomination de patrouille}
+  - {canonique: Charlie, categorie: unite, priorite: 4, definition: Nomination de patrouille}
+  - {canonique: Delta, categorie: unite, priorite: 5, definition: Nomination de patrouille}
+  - {canonique: Echo, categorie: unite, priorite: 5, definition: Nomination de patrouille}
+
+  # ------------------------------------------------- Lieux / postes / sites
+  - {canonique: Vespucci, variantes: ["vespuchi", "vespoutchi", "vespouchi", "vesputchi", "vespucchi"], categorie: poste, priorite: 9, definition: "Poste de police LSPD de Vespucci"}
+  - {canonique: Mission Row, variantes: ["mission rô", "mission rau"], categorie: poste, priorite: 7, definition: Poste de police de Mission Row}
+  - {canonique: Bolingbroke, variantes: ["bolinbroke", "bolingbrok", "bolinbrok", "boling broke", "bowenbrook", "bolling brook", "bolingbrook"], categorie: lieu, priorite: 7, definition: "Pénitencier de Bolingbroke (canal 90100)"}
+  - {canonique: Fort Zancudo, variantes: ["fort zancoudo", "fort zencudo", "zancoudo"], categorie: lieu, priorite: 6, definition: "Base militaire (tour de contrôle utilisée pour l'intégration)"}
+  - {canonique: Fleeca, variantes: ["flica", "fliça", "flika", "fleca"], categorie: lieu, priorite: 7, definition: "Banque Fleeca (braquages, 10-68)"}
+  - {canonique: Pacific Standard, variantes: ["pacifique standard"], categorie: lieu, priorite: 6, definition: "Grande banque de Los Santos"}
+  - {canonique: Los Santos, variantes: ["los santo", "lossantos"], categorie: lieu, priorite: 8, definition: Ville}
+  - {canonique: Blaine County, variantes: ["blaine conté", "bléne county"], categorie: lieu, priorite: 5, definition: Comté}
+  - {canonique: Las Venturas, variantes: ["las ventouras"], categorie: lieu, priorite: 5, definition: Ville voisine}
+  - {canonique: Paleto Bay, variantes: ["paleto", "palito bay", "paleto bé"], categorie: lieu, priorite: 6, definition: Ville du nord}
+  - {canonique: Grapeseed, variantes: ["grape seed", "grèpsid"], categorie: lieu, priorite: 4, definition: Village agricole}
+  - {canonique: Harmony, categorie: lieu, priorite: 3, definition: Village du comté}
+  - {canonique: Vinewood, variantes: ["vine wood", "vainewoud", "vinewoud"], categorie: lieu, priorite: 6, definition: Quartier / collines}
+  - {canonique: Rockford Hills, variantes: ["rockford", "rokford hills"], categorie: lieu, priorite: 5, definition: Quartier aisé}
+  - {canonique: Del Perro, variantes: ["delperro", "del péro"], categorie: lieu, priorite: 5, definition: Quartier / plage}
+  - {canonique: Pillbox Hill, variantes: ["pillbox", "pilbox", "pill box"], categorie: lieu, priorite: 6, definition: "Quartier du centre (hôpital Pillbox)"}
+  - {canonique: Legion Square, variantes: ["légion square", "legion squar"], categorie: lieu, priorite: 5, definition: Place du centre-ville}
+  - {canonique: Strawberry, variantes: ["strawberi", "stroberry"], categorie: lieu, priorite: 5, definition: Quartier sud}
+  - {canonique: Davis, categorie: lieu, priorite: 5, definition: Quartier sud}
+  - {canonique: Grove Street, variantes: ["grove street", "grov street", "grove strit"], categorie: lieu, priorite: 5, definition: Rue / quartier sud}
+  - {canonique: Chamberlain Hills, variantes: ["chamberlain"], categorie: lieu, priorite: 3, definition: Quartier sud}
+  - {canonique: Rancho, categorie: lieu, priorite: 3, definition: Quartier sud}
+  - {canonique: La Mesa, variantes: ["lamesa"], categorie: lieu, priorite: 4, definition: Quartier est}
+  - {canonique: Mirror Park, variantes: ["miror park", "mirrorpark"], categorie: lieu, priorite: 4, definition: Quartier est}
+  - {canonique: El Burro Heights, variantes: ["el burro"], categorie: lieu, priorite: 3, definition: Quartier est}
+  - {canonique: Murrieta Heights, variantes: ["murrieta"], categorie: lieu, priorite: 3, definition: Quartier est}
+  - {canonique: Cypress Flats, variantes: ["cypress flat"], categorie: lieu, priorite: 3, definition: Zone industrielle}
+  - {canonique: Elysian Island, variantes: ["elysian", "élysian island"], categorie: lieu, priorite: 3, definition: Port}
+  - {canonique: Terminal, categorie: lieu, priorite: 2, definition: Port}
+  - {canonique: Little Seoul, variantes: ["little séoul", "litteul seoul"], categorie: lieu, priorite: 4, definition: Quartier}
+  - {canonique: Textile City, categorie: lieu, priorite: 3, definition: Quartier}
+  - {canonique: Hawick, variantes: ["havik", "hawik", "awick"], categorie: lieu, priorite: 5, definition: "Quartier (Fleeca Hawick)"}
+  - {canonique: Burton, categorie: lieu, priorite: 3, definition: Quartier}
+  - {canonique: Richman, categorie: lieu, priorite: 3, definition: Quartier aisé}
+  - {canonique: Morningwood, variantes: ["morning wood"], categorie: lieu, priorite: 3, definition: Quartier}
+  - {canonique: Pacific Bluffs, variantes: ["pacific bluff"], categorie: lieu, priorite: 3, definition: Quartier ouest}
+  - {canonique: Banham Canyon, variantes: ["banham"], categorie: lieu, priorite: 3, definition: Canyon ouest}
+  - {canonique: Chumash, variantes: ["chumach", "choumache"], categorie: lieu, priorite: 3, definition: Côte ouest}
+  - {canonique: Mount Chiliad, variantes: ["chiliad", "mont chiliad"], categorie: lieu, priorite: 4, definition: Montagne}
+  - {canonique: Alamo Sea, variantes: ["alamo"], categorie: lieu, priorite: 4, definition: Lac}
+  - {canonique: Humane Labs, variantes: ["humane lab", "human labs"], categorie: lieu, priorite: 4, definition: Laboratoire (site sensible)}
+  - {canonique: LSIA, variantes: ["aéroport de los santos", "l s i a"], categorie: lieu, priorite: 4, definition: Aéroport international de Los Santos}
+  - {canonique: Maze Bank, variantes: ["maze banque", "mèze bank"], categorie: lieu, priorite: 4, definition: Banque / tour / arène}
+  - {canonique: Vanilla Unicorn, variantes: ["vanilla unicorne"], categorie: lieu, priorite: 3, definition: Club}
+  - {canonique: Yellow Jack, variantes: ["yellow jacques"], categorie: lieu, priorite: 3, definition: Bar de Sandy Shores}
+  - {canonique: Galileo, variantes: ["observatoire galileo", "galiléo"], categorie: lieu, priorite: 3, definition: Observatoire}
+
+  # -------------------------------------------- Alphabet OTAN (plaques, nominations)
+  - {canonique: Foxtrot, variantes: ["fox trot"], categorie: alphabet, priorite: 3}
+  - {canonique: Golf, categorie: alphabet, priorite: 2}
+  - {canonique: Hotel, categorie: alphabet, priorite: 2}
+  - {canonique: India, categorie: alphabet, priorite: 2}
+  - {canonique: Juliett, variantes: ["juliet"], categorie: alphabet, priorite: 2}
+  - {canonique: Kilo, categorie: alphabet, priorite: 2}
+  - {canonique: Mike, categorie: alphabet, priorite: 2}
+  - {canonique: November, categorie: alphabet, priorite: 2}
+  - {canonique: Romeo, variantes: ["roméo"], categorie: alphabet, priorite: 2}
+
+# =============================================================================
+# Codes radio (SOP LSPD — III.5). Les variantes orales sont générées
+# automatiquement (« dix-treize », « 10 13 », « ten-thirteen »…).
+# Complétez la signification propre au serveur si elle change.
+# =============================================================================
+codes_radio:
+  - {code: "10-0", signification: Disparu}
+  - {code: "10-1", signification: Changement de fréquence}
+  - {code: "10-3", signification: Arrêter la transmission}
+  - {code: "10-4", signification: Affirmatif, priorite: 9, variantes: ["10 cartes", "dix cartes", "10 quatre", "10 carts"]}
+  - {code: "10-5", signification: Négatif}
+  - {code: "10-6", signification: Occupé}
+  - {code: "10-7", signification: Hors service, priorite: 8}
+  - {code: "10-8", signification: En service, priorite: 8}
+  - {code: "10-9", signification: Répéter}
+  - {code: "10-10", signification: Combat en cours, priorite: 8}
+  - {code: "10-11", signification: Contrôle en cours}
+  - {code: "10-12", signification: Patrouille à plusieurs en cours / Patrouille}
+  - {code: "10-13", signification: Coups de feu tirés, priorite: 9}
+  - {code: "10-15", signification: Détenu en route vers la station de police}
+  - {code: "10-16", signification: Véhicule volé}
+  - {code: "10-17", signification: Personne suspecte}
+  - {code: "10-18", signification: Direction L.S.M.C / S.S.M.C}
+  - {code: "10-19", signification: Retour poste de police}
+  - {code: "10-20", signification: Position, priorite: 8}
+  - {code: "10-22", signification: Ignorer dernière transmission}
+  - {code: "10-23", signification: Arrivé sur scène}
+  - {code: "10-26", signification: "ETA (temps estimé d'arrivée)"}
+  - {code: "10-28", signification: Vérification de la plaque d'immatriculation}
+  - {code: "10-30", signification: Personne recherchée}
+  - {code: "10-31", signification: Pas recherché / sans mandat}
+  - {code: "10-32", signification: "Demande de renforts (code 1, 2, 3)", priorite: 8}
+  - {code: "10-33", signification: "Demande de renforts LSSD ou LVPD (code 1, 2, 3)"}
+  - {code: "10-34", signification: Demande de renforts SecuroServ / Bobcat}
+  - {code: "10-35", signification: Fin de la scène active}
+  - {code: "10-36", signification: Demande de renforts Gouvernement}
+  - {code: "10-38", signification: Demande de renfort Justice / Procureur LS ou LV}
+  - {code: "10-41", signification: Début de patrouille}
+  - {code: "10-42", signification: Fin de patrouille}
+  - {code: "10-43", signification: Informations}
+  - {code: "10-45", signification: Visuel sur...}
+  - {code: "10-49", signification: Homicide}
+  - {code: "10-50", signification: Accident de véhicule}
+  - {code: "10-51", signification: Demande de dépanneuse (Hayes)}
+  - {code: "10-52", signification: Demande d'EMS}
+  - {code: "10-53", signification: Demande du LSFD}
+  - {code: "10-60", signification: Armé d'un pistolet}
+  - {code: "10-61", signification: Armé d'un couteau}
+  - {code: "10-62", signification: Enlèvement}
+  - {code: "10-63", signification: Armé d'une arme lourde}
+  - {code: "10-65", signification: Demande d'escorte de détenu}
+  - {code: "10-66", signification: Pilotes téméraires}
+  - {code: "10-67", signification: Incendie}
+  - {code: "10-68", signification: Vol à main armée, priorite: 7}
+  - {code: "10-69", signification: Cambriolage}
+  - {code: "10-70", signification: Poursuite à pied}
+  - {code: "10-71", signification: Demander un superviseur sur les lieux}
+  - {code: "10-73", signification: Aviser le statut}
+  - {code: "10-80", signification: Poursuite de véhicule, priorite: 7}
+  - {code: "10-86", signification: Demande de statut / d'affectation au Dispatch}
+  - {code: "10-90", signification: Avertissement (RTO), priorite: 7}
+  - {code: "10-93", signification: "Fin de service par obligation (mise à pied temporaire)", priorite: 7}
+  - {code: "10-97", signification: En route}
+  - {code: "10-98", signification: Prise en charge du dernier appel central}
+  - {code: "10-99", signification: "Officier en détresse (extrême urgence seulement)", priorite: 8}
+  - {code: "11-44", signification: Personne décédée / inconsciente}
+  - {code: "Code 1", signification: "Déplacement sans urgence (marquage stop suffisant)"}
+  - {code: "Code 2", signification: "Urgence modérée : droit de passage aux intersections, sirène aux intersections"}
+  - {code: "Code 3", signification: "Urgence : sirène en permanence, vitesse augmentée"}
+  - {code: "Code 4", signification: Scène sous contrôle}
+  - {code: "Code 5", signification: Scène à haut risque}
+  - {code: "Signal 11", signification: Radar en marche}
+  - {code: "Signal 50", signification: Déploiement opérationnel}
+  - {code: "Signal 60", signification: Deal de drogue}
+  - {code: "Signal 100", signification: Trafic radio d'urgence}

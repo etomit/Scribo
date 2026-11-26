@@ -1,0 +1,189 @@
+# =============================================================================
+#  Scribo — configuration (un seul fichier, commenté en français)
+#  Toute modification est prise en compte au prochain démarrage de start.ps1,
+#  sauf mention contraire.
+# =============================================================================
+
+general:
+  # Dossier des comptes rendus (un sous-dossier AAAA-MM-JJ_HHMM par réunion)
+  dossier_reunions: reunions
+  # Lexique, agents, documents de référence, empreintes vocales
+  dossier_knowledge: knowledge
+  # Données internes (index vectoriel, journaux)
+  dossier_donnees: data
+  # Nom affiché pour la piste micro si aucun agent n'a « moi: true » dans agents.yaml
+  nom_moi: Moi
+
+# -----------------------------------------------------------------------------
+audio:
+  micro:
+    # Nom (ou partie du nom) du micro tel qu'affiché dans l'interface, ou null = micro par défaut de Windows
+    peripherique: "RODE NT-USB"
+    # API audio : WASAPI recommandé (latence faible, partage avec Discord/FiveM)
+    api: "Windows WASAPI"
+    # Gain logiciel appliqué à l'enregistrement (dB). 0 = inchangé.
+    gain_db: 0
+  application:
+    # Cible par défaut : fivem | discord | pid:1234 | exe:NomDuProgramme.exe
+    cible: fivem
+    # Profils : expressions régulières sur le nom des exécutables.
+    # La capture vise le processus RACINE de l'arborescence (ses enfants sont inclus),
+    # ex. FiveM.exe -> FiveM_b3258_GTAProcess.exe, FiveM_ChromeBrowser.exe…
+    profils:
+      fivem:
+        libelle: "FiveM / GTA V"
+        motifs: ['^FiveM.*\.exe$', '^GTA5\.exe$', '^GTA5_Enhanced\.exe$']
+      discord:
+        libelle: "Discord"
+        motifs: ['^Discord(PTB|Canary)?\.exe$']
+    # Format demandé au module natif (Windows convertit si besoin)
+    frequence: 48000
+    canaux: 2
+    # Relance automatique de la capture si le jeu redémarre (changement de serveur…)
+    reconnexion_auto: true
+  # Format des pistes brutes conservées pour retraitement : flac (compact) ou wav
+  format_brut: flac
+
+# -----------------------------------------------------------------------------
+asr:
+  # Modèle pour le direct. Choisi sur mesures (docs/BENCHMARKS.md, RTX 4080 Super, 25/11/2026) :
+  # large-v3 float16 = 0,31 s par énoncé (médiane), WER lexique 7,0 % ; large-v3-turbo = 0,12 s mais
+  # 9,1 % (> 2 points du meilleur). Si le jeu saccade pendant une session : revenir à large-v3-turbo.
+  # Relancez « tools\bench_asr.py » après un changement de matériel ou de pilote.
+  modele_live: large-v3
+  # Modèle pour la passe finale (meilleure qualité, sert au compte rendu)
+  modele_final: large-v3
+  device: cuda
+  # float16 = meilleur compromis sur RTX 40xx ; int8_float16 = moins de VRAM
+  # (mesuré : avec large-v3, int8_float16 n'économise pas de VRAM ici → float16 conservé)
+  compute_type: float16
+  langue: fr
+  live:
+    # false (défaut) : ENREGISTREMENT SEUL pendant la réunion, transcription précise (modele_final,
+    # passe complète) à l'arrêt. Rien n'est chargé sur le GPU pendant le jeu.
+    # Constaté en jeu (26/11/2026, 8 min sur FiveM) : le direct partageait le GPU avec le jeu
+    # (GPU 71 % en moyenne, VRAM 13,2 Go), retard jusqu'à 24 s et fragments faux ou inventés ;
+    # la passe finale sur le même audio était correcte. true : réactive l'affichage en direct.
+    activer: false
+    # Durée max d'un fragment avant découpe forcée (s)
+    fenetre_max_s: 8.0
+    # Silence qui clôt un fragment (s) : plus court = plus réactif, plus long = phrases plus complètes
+    silence_fin_s: 0.6
+    # Affichage provisoire pendant qu'on parle (s) ; 0 pour désactiver
+    partiel_intervalle_s: 2.0
+    beam_size: 1
+    # Identification vocale en direct des intervenants de la piste application
+    identifier_locuteurs: true
+  final:
+    beam_size: 5
+    # Transcription par lots (BatchedInferencePipeline) : beaucoup plus rapide sur GPU
+    batch_size: 16
+  vad:
+    seuil: 0.5
+    duree_min_parole_ms: 250
+    duree_min_silence_ms: 400
+  prompt:
+    # Budget de jetons pour le prompt Whisper (lexique). Max technique ≈ 223.
+    max_tokens: 200
+
+# -----------------------------------------------------------------------------
+lexique:
+  # Correction approximative (rapidfuzz + phonétique française) des noms propres
+  correction_floue: true
+  # Score minimal (0-100) sans confirmation phonétique
+  seuil_flou: 90
+  # Score minimal si la phonétique confirme
+  seuil_flou_phonetique: 80
+  # Relecture par le LLM local avec extraits du lexique et des documents (RAG)
+  correction_llm: true
+
+# -----------------------------------------------------------------------------
+rag:
+  # Embeddings multilingues
+  modele_embeddings: BAAI/bge-m3
+  # cpu pendant les réunions pour ne pas prendre de VRAM au jeu ; cuda pour la réindexation
+  device: auto
+  taille_morceau: 900
+  recouvrement: 150
+  nb_resultats: 5
+  # Réindexation automatique quand knowledge/ change
+  surveiller: true
+
+# -----------------------------------------------------------------------------
+locuteurs:
+  # Diarisation (séparation des voix de la piste application). Nécessite un jeton
+  # Hugging Face (saisi une fois par install.ps1, stocké dans le Gestionnaire
+  # d'identifiants Windows) et l'acceptation des conditions du modèle.
+  diarisation_modele: pyannote/speaker-diarization-community-1
+  # Empreintes vocales : speechbrain (ECAPA) | pyannote (WeSpeaker ResNet34)
+  empreinte: speechbrain
+  # Similarité cosinus minimale pour reconnaître un agent inscrit
+  seuil_similarite: 0.45
+  # Au-delà : correspondance « forte », jamais remplacée par un indice textuel
+  seuil_fort: 0.62
+  # Bornes du nombre de voix sur la piste application (null = automatique)
+  nb_min: null
+  nb_max: 12
+  # Durée d'inscription conseillée (s)
+  duree_inscription_s: 20
+  # Prétraitement : normalisation de niveau (recommandé), débruitage (seulement si le banc d'essai le justifie)
+  normaliser: true
+  debruitage: false
+  # Mise à jour de l'empreinte quand vous renommez un intervenant (moyenne pondérée)
+  apprentissage_renommage: true
+
+# -----------------------------------------------------------------------------
+llm:
+  hote: http://127.0.0.1:11434
+  # Modèle Ollama. Lancez « tools\bench_llm.py » pour comparer (voir README).
+  modele: gemma4:12b
+  # Fenêtre de contexte demandée à Ollama (jetons)
+  contexte: 16384
+  temperature: 0.2
+  # Plafond de jetons par réponse du LLM : coupe une réponse partie en boucle (constaté : 7 min 30 perdues
+  # sur une réunion de 8 min) ; une réponse normale fait ~1 500 jetons. Nouvel essai automatique ensuite.
+  max_jetons_sortie: 4096
+  # Livrable principal : le RÉCAP court (« Avis 70 : … », prêt pour Discord / Google Docs).
+  # true : ajoute aussi le compte rendu détaillé (résumé, décisions, tâches, par agent) ; 2× plus de temps LLM.
+  compte_rendu_detaille: false
+  # Taille des morceaux de transcription pour le résumé hiérarchique (jetons estimés)
+  taille_morceau: 5000
+  # Libère Whisper / pyannote de la VRAM avant d'appeler le LLM
+  decharger_asr: true
+  # Durée de maintien du modèle en mémoire après usage
+  keep_alive: 5m
+
+# -----------------------------------------------------------------------------
+interface:
+  hote: 127.0.0.1
+  port: 7860
+  # true : interface dans sa propre fenêtre Windows (pas d'onglet de navigateur) ; la fermer quitte l'outil.
+  # false : interface dans le navigateur (si ouvrir_navigateur: true) sur http://hote:port
+  fenetre: true
+  ouvrir_navigateur: true
+  # Raccourcis globaux (fonctionnent jeu au premier plan). Modificateurs : ctrl, alt, shift, win.
+  # Touches : f1-f24, a-z, 0-9, num0-num9, pageup, pagedown, home, end, insert, delete, pause…
+  # Pas de F9/F10 : déjà pris par le logiciel d'enregistrement vidéo de l'utilisateur.
+  # Clavier AZERTY : Ctrl+Alt = AltGr ; AltGr+N et AltGr+P ne tapent aucun caractère, donc pas de conflit en écrivant.
+  # Ctrl+Alt+M était souhaité mais est déjà pris par une autre application sur cette machine.
+  raccourci_demarrer_arreter: ctrl+alt+n
+  raccourci_pause: ctrl+alt+p
+  # Bip de confirmation des raccourcis (utile en jeu)
+  bip: true
+
+# -----------------------------------------------------------------------------
+performance:
+  # Mesure CPU/GPU/VRAM pendant la session (fichier perf.csv dans la réunion)
+  surveiller: true
+  intervalle_s: 2
+  # Priorité processus « inférieure à la normale » pour ne pas gêner le jeu
+  priorite_basse: true
+  # Threads CPU max pour les calculs (VAD, rééchantillonnage, embeddings)
+  threads_cpu: 4
+
+# -----------------------------------------------------------------------------
+mises_a_jour:
+  # Au lancement (raccourci Scribo), si Internet répond : installe la dernière version PUBLIÉE.
+  # Seule une requête de lecture vers GitHub ; vos réunions, voix, agents et documents ne bougent pas.
+  actives: true
+  depot: etomit/Scribo

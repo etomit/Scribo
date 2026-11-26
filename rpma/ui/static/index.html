@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scribo</title>
+<link rel="icon" type="image/png" href="/static/favicon.png">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <div class="brand"><img src="/static/logo.png" alt="" class="logo" width="28" height="28">Scribo <span class="muted">· greffier de réunion RP, 100 % local</span> <span class="tag" id="version"></span></div>
+  <nav>
+    <button data-tab="reunion" class="active">Réunion</button>
+    <button data-tab="historique">Réunions passées</button>
+    <button data-tab="agents">Agents &amp; voix</button>
+    <button data-tab="lexique">Lexique</button>
+    <button data-tab="documents">Documents</button>
+  </nav>
+  <div id="pill" class="pill">prêt</div>
+</header>
+
+<div id="maj-banner" class="maj-banner hidden"></div>
+<div class="consent-banner">
+  ⚠️ Prévenez <b>tous les participants</b> qu'ils sont enregistrés et respectez le règlement du serveur RP.
+  Les enregistrements restent sur ce PC.
+</div>
+
+<main>
+<!-- ============================================================ RÉUNION -->
+<section id="tab-reunion" class="tab active">
+  <div class="grid2">
+    <div class="card">
+      <h2>Sources</h2>
+      <label>Micro (piste « moi »)
+        <select id="sel-micro"></select>
+      </label>
+      <label>Application captée (uniquement ce processus)
+        <div class="row"><select id="sel-cible"></select><button id="btn-refresh" class="ghost" title="Actualiser">↻</button></div>
+      </label>
+      <div class="row small">
+        <label class="check"><input type="checkbox" id="chk-mic" checked> micro</label>
+        <label class="check"><input type="checkbox" id="chk-app" checked> application</label>
+      </div>
+      <label>Titre (facultatif)<input id="inp-titre" placeholder="Réunion hebdomadaire, briefing…"></label>
+      <label class="check consent"><input type="checkbox" id="chk-consent"> J'ai prévenu les participants qu'ils sont enregistrés</label>
+      <div class="row buttons">
+        <button id="btn-start" class="primary">● Démarrer</button>
+        <button id="btn-pause" disabled>❚❚ Pause</button>
+        <button id="btn-stop" class="danger" disabled>■ Arrêter</button>
+      </div>
+      <p class="muted small" id="hotkeys"></p>
+    </div>
+    <div class="card">
+      <h2>État</h2>
+      <div class="kv"><span>Durée</span><b id="st-duree">—</b></div>
+      <div class="kv"><span>Micro</span><div class="vu"><div id="vu-micro"></div></div></div>
+      <div class="kv"><span>Application</span><div class="vu"><div id="vu-application"></div></div></div>
+      <div class="kv"><span>Source</span><span id="st-source" class="small">—</span></div>
+      <div class="kv"><span>CPU outil / GPU</span><span id="st-perf" class="small">—</span></div>
+      <div class="kv"><span>Modèles</span><span id="st-models" class="small">—</span></div>
+      <div id="alerte" class="alerte hidden"></div>
+      <div class="progress hidden" id="prog"><div id="prog-bar"></div><span id="prog-txt"></span></div>
+      <div id="log" class="log"></div>
+    </div>
+  </div>
+  <div class="card">
+    <h2 id="live-title">Transcription</h2>
+    <div id="live" class="live"><p class="muted" id="live-hint">La transcription s'affichera ici.</p></div>
+  </div>
+</section>
+
+<!-- ============================================================ HISTORIQUE -->
+<section id="tab-historique" class="tab">
+  <div class="grid-side">
+    <div class="card"><h2>Réunions</h2><ul id="meetings" class="list"></ul></div>
+    <div class="card" id="meeting-view"><p class="muted">Sélectionnez une réunion.</p></div>
+  </div>
+</section>
+
+<!-- ============================================================ AGENTS -->
+<section id="tab-agents" class="tab">
+  <div class="grid-side">
+    <div class="card">
+      <h2>Agent</h2>
+      <input type="hidden" id="ag-orig">
+      <label>Matricule<input id="ag-mat"></label>
+      <label>Nom RP<input id="ag-nom"></label>
+      <label>Grade<input id="ag-grade" list="grades"></label>
+      <datalist id="grades"><option>Cadet</option><option>Officier I</option><option>Officier II</option><option>Officier III</option><option>Sergent I</option><option>Sergent II</option><option>Sergent III</option><option>Sergent-Chef</option><option>Lieutenant I</option><option>Lieutenant II</option><option>Capitaine</option><option>Major</option><option>Commandant</option></datalist>
+      <label>Service<input id="ag-service" value="LSPD"></label>
+      <label>Unité<input id="ag-unite" placeholder="HSP, DOA, NOOSE…"></label>
+      <label>Surnoms oraux (séparés par des virgules)<input id="ag-surnoms"></label>
+      <label class="check"><input type="checkbox" id="ag-moi"> C'est moi (piste micro)</label>
+      <div class="row buttons"><button id="ag-save" class="primary">Enregistrer</button><button id="ag-new" class="ghost">Nouveau</button></div>
+      <hr>
+      <h3>Inscrire la voix</h3>
+      <p class="small muted">10 à 30 s de parole de l'agent SEUL (les autres se taisent). Plus c'est long et varié, mieux c'est. Via l'application = sa voix telle qu'elle arrive dans le jeu (radio, proximité) : recommandé.</p>
+      <label>Source
+        <select id="en-source"><option value="application">Application (voix dans le jeu)</option><option value="micro">Micro (si l'agent parle sur ce PC)</option><option value="fichier">Fichier audio</option></select>
+      </label>
+      <label>Durée (s)<input id="en-sec" type="number" value="20" min="8" max="60"></label>
+      <input type="file" id="en-file" accept="audio/*" class="hidden">
+      <button id="en-go">🎙 Enregistrer la voix</button>
+      <p id="en-msg" class="small"></p>
+    </div>
+    <div class="card">
+      <h2>Agents connus</h2>
+      <table class="table"><thead><tr><th>Matricule</th><th>Nom</th><th>Grade</th><th>Voix</th><th></th></tr></thead><tbody id="agents"></tbody></table>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ LEXIQUE -->
+<section id="tab-lexique" class="tab">
+  <div class="grid-side">
+    <div class="card">
+      <h2>Tester la correction</h2>
+      <textarea id="lx-test" rows="4">Le lspidi a reçu un dix-treize à Vespouchi, je passe 17.</textarea>
+      <button id="lx-run">Tester</button>
+      <div id="lx-out" class="small"></div>
+      <details><summary class="small">Prompt Whisper généré</summary><pre id="lx-prompt" class="small"></pre></details>
+    </div>
+    <div class="card">
+      <h2>knowledge/lexique.yaml</h2>
+      <p class="small muted">Les variantes épelées (« elle esse pé dé ») et les codes en lettres (« dix-treize ») sont reconnus automatiquement. Une sauvegarde .bak est faite à chaque enregistrement.</p>
+      <textarea id="lx-yaml" rows="28" spellcheck="false" class="mono"></textarea>
+      <div class="row buttons"><button id="lx-save" class="primary">Enregistrer</button><span id="lx-msg" class="small"></span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ DOCUMENTS -->
+<section id="tab-documents" class="tab">
+  <div class="card">
+    <h2>Documents de référence (knowledge/docs)</h2>
+    <p class="small muted">PDF, DOCX, MD, TXT : règlement, SOP, codes radio… Ils servent à la relecture de la transcription (RAG). Réindexation automatique à chaque modification (hors réunion).</p>
+    <div class="row"><input type="file" id="doc-file" multiple><button id="doc-up">Ajouter</button><button id="doc-reindex" class="ghost">Réindexer tout</button></div>
+    <ul id="docs" class="list"></ul>
+    <p id="doc-msg" class="small"></p>
+  </div>
+</section>
+</main>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
