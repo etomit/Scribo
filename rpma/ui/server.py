@@ -97,6 +97,19 @@ def create_app(services: Services) -> FastAPI:
 
     threading.Thread(target=maj_loop, name="maj", daemon=True).start()
 
+    # ------------------------------------------------------------------ configuration du PC
+    pc_state: dict = {"resultat": None}
+
+    def pc_check():
+        from .. import sysreq
+
+        try:
+            pc_state["resultat"] = sysreq.check(s.cfg.root)
+        except Exception:
+            log.warning("Vérification de la configuration impossible", exc_info=True)
+
+    threading.Thread(target=pc_check, name="config-pc", daemon=True).start()
+
     @app.post("/api/maj/vu")
     def maj_vu():
         last = updater.last_update(s.cfg.root)
@@ -140,6 +153,7 @@ def create_app(services: Services) -> FastAPI:
             "jobs": s.jobs,
             "version": __version__,
             "moi_defini": s.lexicon.me() is not None,
+            "config_pc": pc_state["resultat"],
             "maj": maj_state(),
             "historique": list(s.bus.history)[-80:],
         }

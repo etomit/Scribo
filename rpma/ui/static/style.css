@@ -96,3 +96,7 @@ details.more { margin-top: 16px; } details.more summary { cursor: pointer; color
 .player a:hover { background: var(--accent-2); }
 .maj-banner { padding: 8px 18px; background: var(--accent-2); border-bottom: 1px solid var(--border); font-size: 13px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .first-run { margin: 0 0 14px; padding: 10px 14px; border-radius: 8px; background: var(--accent-2); border: 1px solid var(--border); }
+.pc-banner { padding: 8px 18px; display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; font-size: 13px; border-bottom: 1px solid var(--border); }
+.pc-banner ul { margin: 4px 0 0; padding-left: 18px; }
+.pc-banner.warn { background: #fff4d6; color: #5c4400; } .pc-banner.bad { background: #fde8e8; color: #8a1c1c; }
+@media (prefers-color-scheme: dark) { .pc-banner.warn { background: #2f2610; color: #f0d58c; } .pc-banner.bad { background: #3a1517; color: #ffb4b4; } }

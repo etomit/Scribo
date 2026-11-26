@@ -95,6 +95,13 @@ def cmd_diagnostic(args, cfg):
     import platform
 
     line("ok", "Python", sys.version.split()[0])
+    from . import sysreq
+
+    pcr = sysreq.check(cfg.root)
+    line({"recommandee": "ok", "minimum": "warn"}.get(pcr["niveau"], "err" if pcr["niveau"] == "incompatible" else "warn"),
+         "Configuration du PC", pcr["resume"])
+    for p in pcr["problemes"]:
+        print(f"        - {p['message']}")
     if sys.platform == "win32":
         build = sys.getwindowsversion().build
         line("ok" if build >= 19041 else "err", "Windows", f"build {build} (process loopback exige ≥ 19041)")

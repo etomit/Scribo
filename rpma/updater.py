@@ -85,7 +85,8 @@ def latest_release(repo: str = DEFAULT_REPO, timeout: float = 10.0) -> dict | No
     if not asset:
         return None
     return {"version": ".".join(map(str, parse_version(data.get("tag_name", "")))), "tag": data.get("tag_name"),
-            "zip_url": asset["browser_download_url"], "notes": (data.get("body") or "").strip()}
+            "zip_url": asset["browser_download_url"],
+            "notes": (data.get("body") or "").split("\n---")[0].strip()}   # sans la config requise
 
 
 def download(url: str, dest: Path, timeout: float = 60.0) -> Path:

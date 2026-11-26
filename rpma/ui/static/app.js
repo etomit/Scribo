@@ -104,6 +104,24 @@ function majBanner(e) {
   };
 }
 
+// Configuration du PC : niveau dans « État » + avertissement si en dessous du recommandé
+let pcShown = null;
+function pcBanner(c) {
+  if (!c || pcShown === c.niveau) return;
+  pcShown = c.niveau;
+  const label = { recommandee: "✔ configuration recommandée", minimum: "⚠ configuration minimum (traitement plus long)",
+                  insuffisante: "⚠ en dessous du minimum", incompatible: "✖ incompatible" }[c.niveau] || c.niveau;
+  const pc = c.pc || {};
+  $("#st-pc").textContent = `${label} · ${pc.gpu || "pas de GPU NVIDIA"}${pc.vram_go ? ` ${pc.vram_go} Go` : ""} · ${pc.ram_go} Go RAM`;
+  const b = $("#pc-banner"), key = "scribo-pc-vu-" + c.niveau;
+  let seen = false; try { seen = localStorage.getItem(key) === "1"; } catch (e) {}
+  if (c.niveau === "recommandee" || seen) { b.classList.add("hidden"); return; }
+  b.className = "pc-banner " + (c.niveau === "minimum" ? "warn" : "bad");
+  b.innerHTML = `<div><b>${esc(c.resume)}</b><ul>${c.problemes.map((p) => `<li>${esc(p.message)}</li>`).join("")}</ul></div>
+    <button id="pc-ok" class="ghost">Compris</button>`;
+  $("#pc-ok").onclick = () => { try { localStorage.setItem(key, "1"); } catch (e) {} b.classList.add("hidden"); };
+}
+
 async function poll() {
   try {
     const e = await api("/api/etat");
@@ -111,6 +129,7 @@ async function poll() {
       + ` · LLM ${e.llm_modele} ${e.ollama ? "✔" : "(Ollama arrêté)"}`;
     liveMode(e.direct, e.session);
     majBanner(e);
+    pcBanner(e.config_pc);
     $("#first-run").classList.toggle("hidden", e.moi_defini !== false);
     $("#hotkeys").textContent = `Raccourcis globaux (même en jeu) : ${prettyKey(e.raccourcis.demarrer_arreter)} = démarrer/arrêter · ${prettyKey(e.raccourcis.pause)} = pause`;
     $("#chk-consent").checked = $("#chk-consent").checked || e.consentement;

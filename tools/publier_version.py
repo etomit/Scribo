@@ -107,7 +107,13 @@ def main() -> None:
             "commit", "-q", "--allow-empty", "-m", f"Scribo {v} : {args.notes}", cwd=pub)
         run("git", "tag", tag, cwd=pub)
         run("git", "push", "-q", "-u", "origin", "main", tag, cwd=pub)
-        run("gh", "release", "create", tag, "--repo", PUBLIC, "--title", f"Scribo {v}", "--notes", args.notes,
+        from rpma.sysreq import requirements_text
+
+        body = (f"{args.notes}\n\n---\n## Installation\nTéléchargez **Installer.Scribo.cmd** ci-dessous et "
+                "double-cliquez dessus (Windows : « Informations complémentaires » → « Exécuter quand même »). "
+                "Il vérifie votre PC, puis installe Scribo ; ensuite Scribo se met à jour tout seul.\n\n"
+                "## Configuration requise\n" + requirements_text())
+        run("gh", "release", "create", tag, "--repo", PUBLIC, "--title", f"Scribo {v}", "--notes", body,
             str(zpath), str(INSTALLER))
     print(f"✔ Publié : https://github.com/{PUBLIC}/releases/tag/{tag}")
     print("  Chaque Scribo connecté installera cette version à son prochain lancement.")
