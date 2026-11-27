@@ -68,13 +68,10 @@ function liveMode(direct, s) {
   if (direct || !hint) return;
   const etat = s ? s.etat : "";
   hint.innerHTML = etat === "enregistrement"
-    ? "<b>● Enregistrement en cours.</b> Rien n'est transcrit pendant la réunion pour laisser le GPU au jeu : "
-      + "la transcription précise sera faite à l'arrêt."
+    ? "<b>● Enregistrement en cours.</b> La transcription se fera à l'arrêt."
     : etat === "pause" ? "<b>❚❚ En pause</b> : rien n'est enregistré."
-    : etat === "traitement" ? "Transcription et compte rendu en cours (barre de progression ci-dessus). "
-      + "Le résultat apparaîtra dans « Réunions passées »."
-    : "Mode enregistrement seul : l'audio est enregistré pendant la réunion, puis transcrit précisément à l'arrêt. "
-      + "Le compte rendu apparaît ensuite dans « Réunions passées ».";
+    : etat === "traitement" ? "Transcription en cours. Le résultat sera dans « Réunions passées »."
+    : "La transcription se fait à l'arrêt de l'enregistrement.";
 }
 
 // Mises à jour : bandeau « nouvelle version » et notes de la version qui vient d'être installée
@@ -87,7 +84,7 @@ function majBanner(e) {
   if (m.derniere) {
     const c = (m.derniere.conserves || []);
     html = `✅ <b>Scribo a été mis à jour en version ${esc(m.derniere.version)}.</b> ${esc(m.derniere.notes || "")}`
-      + (c.length ? ` <br><span class="small">Vos fichiers modifiés ont été conservés (${c.map(esc).join(", ")}) ; la nouvelle version est à côté (« .nouvelle-version »).</span>` : "")
+      + (c.length ? ` <br><span class="small">Vos fichiers modifiés sont conservés (${c.map(esc).join(", ")}).</span>` : "")
       + ` <button id="maj-ok" class="ghost">OK</button>`;
   } else if (m.disponible) {
     html = `⬆️ <b>Nouvelle version de Scribo : ${esc(m.disponible.version)}</b> ${esc(m.disponible.notes || "")} `
@@ -131,7 +128,7 @@ async function poll() {
     majBanner(e);
     pcBanner(e.config_pc);
     $("#first-run").classList.toggle("hidden", e.moi_defini !== false);
-    $("#hotkeys").textContent = `Raccourcis globaux (même en jeu) : ${prettyKey(e.raccourcis.demarrer_arreter)} = démarrer/arrêter · ${prettyKey(e.raccourcis.pause)} = pause`;
+    $("#hotkeys").textContent = `Raccourcis (même en jeu) : ${prettyKey(e.raccourcis.demarrer_arreter)} = démarrer/arrêter · ${prettyKey(e.raccourcis.pause)} = pause`;
     $("#chk-consent").checked = $("#chk-consent").checked || e.consentement;
     const s = e.session;
     if (s) {
@@ -155,7 +152,7 @@ setInterval(poll, 1000);
 $("#chk-consent").onchange = (ev) => api("/api/consentement", { method: "POST", json: { ok: ev.target.checked } });
 
 $("#btn-start").onclick = async () => {
-  if (!$("#chk-consent").checked) { alert("Confirmez d'abord que les participants ont été prévenus qu'ils sont enregistrés."); return; }
+  if (!$("#chk-consent").checked) { alert("Cochez d'abord « J'ai prévenu les participants »."); return; }
   try {
     $("#live").innerHTML = "";
     await api("/api/reunion/demarrer", { method: "POST", json: {
@@ -251,10 +248,10 @@ async function showMeeting(id) {
       ${R.messages_discord.map((_, i) => `<button class="primary" data-discord="${i}">Copier pour Discord${nMsg > 1 ? ` (${i + 1}/${nMsg})` : ""}</button>`).join("")}
       <button id="mv-gdoc">Copier pour Google Docs</button></div>
       <div class="recap">${md(R.texte)}</div>
-      ${nMsg > 1 ? `<p class="muted small">Discord limite un message à 2000 caractères : le récap est découpé en ${nMsg} messages.</p>` : ""}</div>` : ""}
+      ${nMsg > 1 ? `<p class="muted small">Découpé en ${nMsg} messages (limite Discord).</p>` : ""}</div>` : ""}
 
     ${spk.length ? `<div class="card-lite"><h3>Intervenants</h3>
-      <p class="muted small">Écoutez un extrait de chaque voix (▶) puis choisissez qui c'est : la transcription et le récap sont mis à jour.</p>
+      <p class="muted small">▶ pour écouter, puis choisissez qui c'est.</p>
       <div class="speakers">${spk.map((o, k) => `
         <div class="spk" data-k="${k}">
           <button class="play" title="Écouter un extrait" data-t="${o.sample.start}" data-e="${o.sample.end}" ${m.audio ? "" : "disabled"}>▶</button>
@@ -263,9 +260,9 @@ async function showMeeting(id) {
           <button class="spk-ok" disabled>Renommer</button>
           <input class="spk-free hidden" placeholder="Nom de la personne">
         </div>`).join("")}</div>
-      <label class="check small"><input type="checkbox" id="mv-learn" checked> Mémoriser la voix de l'agent choisi pour les prochaines réunions</label></div>` : ""}
+      <label class="check small"><input type="checkbox" id="mv-learn" checked> Mémoriser cette voix</label></div>` : ""}
 
-    ${segs.length ? `<div class="card-lite"><h3>Transcription <span class="muted small">— cliquez une ligne pour l'écouter</span></h3>
+    ${segs.length ? `<div class="card-lite"><h3>Transcription <span class="muted small">— clic = écouter</span></h3>
       <div class="tr-lines" id="mv-lines">${segs.map((sg) => `<div class="seg line${sg.track === "micro" ? " me" : ""}" data-t="${sg.start}"><span class="t">${fmt(sg.start)}</span><span class="who">${esc(sg.speaker)}</span><span>${esc(sg.text)}</span></div>`).join("")}</div></div>`
       : (m.direct ? "<p class='muted'>Traitement non terminé. Transcription directe :</p>" + m.direct.map((sg) => `<div class="seg"><span class="t">${fmt(sg.start)}</span><span class="who">${esc(sg.speaker)}</span><span>${esc(sg.text)}</span></div>`).join("") : "<p class='muted'>Pas encore de transcription.</p>")}
 

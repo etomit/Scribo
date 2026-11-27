@@ -21,6 +21,8 @@
 .PARAMETER SansOllama   N'installe pas Ollama ni de LLM.
 .PARAMETER Recompiler   Recompile proccap.exe (nécessite Visual Studio Build Tools ou MinGW).
 .PARAMETER Bancs        Télécharge aussi les modèles des bancs d'essai (medium, large-v2…).
+.PARAMETER DepuisInstallateur  Lancé par Scribo-Setup.exe : aucune question (pas de jeton Hugging Face,
+                        diarisation de repli), sortie UTF-8 lue par l'assistant, raccourcis créés par l'assistant.
 #>
 param(
     [string]$Token = "",
@@ -28,11 +30,22 @@ param(
     [switch]$SansModeles,
     [switch]$SansOllama,
     [switch]$Recompiler,
-    [switch]$Bancs
+    [switch]$Bancs,
+    [switch]$DepuisInstallateur
 )
 
 # Les erreurs des programmes externes sont vérifiées via $LASTEXITCODE
 $ErrorActionPreference = "Continue"
+# Sortie des programmes en UTF-8. Sans cela, Python dont la sortie passe par un tube (« | Out-Host », assistant
+# d'installation) écrit en cp1252 et plante sur « → » ou « ≥ » : les modèles n'étaient pas téléchargés (mesuré).
+$env:PYTHONUTF8 = "1"
+$env:PYTHONIOENCODING = "utf-8"
+try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
+$OutputEncoding = [Text.Encoding]::UTF8
+if ($DepuisInstallateur) {
+    # lancé par l'assistant d'installation : aucune question possible
+    if (-not $Token) { $Token = "aucun" }
+}
 Set-Location -Path $PSScriptRoot
 $Root = $PSScriptRoot
 $Py = Join-Path $Root ".venv\Scripts\python.exe"
@@ -161,7 +174,8 @@ if ($missing) {
         if ($d -match "^cublas") { $pkgs += "nvidia-cublas-cu$cuMaj" }
         elseif ($d -match "^cudnn\w*64_(\d+)\.dll$") { $pkgs += "nvidia-cudnn-cu$cuMaj>=$($Matches[1]),<$([int]$Matches[1] + 1)" }
     }
-    $pkgs = $pkgs | Select-Object -Unique
+    # @( ) : avec un seul paquet, Select-Object rend une chaîne, que « @pkgs » passerait lettre par lettre à uv
+    $pkgs = @($pkgs | Select-Object -Unique)
     if ($pkgs) { & uv pip install --python $Py @pkgs | Out-Host }
     $missing = & $Py -c "import rpma.env as e; print(' '.join(e.missing_ctranslate2_cuda_dlls()))"
     if ($missing) { Fail "DLL CUDA toujours introuvables pour CTranslate2 : $missing (voir README, Dépannage)." }
@@ -237,9 +251,10 @@ Etape "Diagnostic"
 $env:RPMA_OFFLINE = "1"
 & $Py -m rpma diagnostic --whisper | Out-Host
 
+# Raccourcis : créés (et retirés à la désinstallation) par l'assistant quand il nous lance.
 # Raccourci sur le Bureau : pythonw.exe (aucune console, seule la fenêtre de l'interface s'ouvre).
 # « powershell -WindowStyle Hidden » laissait une fenêtre Windows Terminal visible sous Windows 11.
-try {
+if (-not $DepuisInstallateur) { try {
     $sh = New-Object -ComObject WScript.Shell
     # Bureau + menu Démarrer (recherche Windows, épinglage possible)
     foreach ($dir in @([Environment]::GetFolderPath("Desktop"), [Environment]::GetFolderPath("Programs"))) {
@@ -253,7 +268,7 @@ try {
         $s.Save()
     }
     Ok "Raccourcis créés : Bureau et menu Démarrer"
-} catch { Warn "Raccourci non créé : $_" }
+} catch { Warn "Raccourci non créé : $_" } }
 
 Write-Host ""
 Write-Host "Installation terminée. Lancez : .\start.ps1" -ForegroundColor Green

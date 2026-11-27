@@ -47,6 +47,8 @@ USER_FILES = {"config.yaml", "knowledge/agents.yaml", "knowledge/lexique.yaml"}
 PROTECTED_PREFIXES = (".git/", ".venv/", ".uv/", "models/", "data/", "reunions/", "knowledge/voix/",
                       "knowledge/docs/")
 UA = {"User-Agent": "Scribo-updater", "Accept": "application/vnd.github+json"}
+# entrée « Applications » de Windows créée par l'installateur (AppId de installer/scribo.iss)
+UNINSTALL_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{5B98FE31-6F63-47E5-9064-9B9205BC6385}_is1"
 
 
 # ---------------------------------------------------------------------------- versions
@@ -199,6 +201,20 @@ def install_dependencies(root: Path) -> bool:
     return r.returncode == 0
 
 
+def set_installed_version(version: str) -> bool:
+    """Version affichée dans Paramètres > Applications, après une mise à jour automatique."""
+    if sys.platform != "win32":
+        return False
+    try:
+        import winreg
+
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, UNINSTALL_KEY, 0, winreg.KEY_SET_VALUE) as k:
+            winreg.SetValueEx(k, "DisplayVersion", 0, winreg.REG_SZ, version)
+        return True
+    except OSError:
+        return False   # installé sans l'installateur (ancien zip, dépôt git) : rien à mettre à jour
+
+
 def record(root: Path, info: dict) -> None:
     d = Path(root) / "data" / "maj"
     d.mkdir(parents=True, exist_ok=True)
@@ -254,6 +270,7 @@ def update(root: Path, rel: dict) -> dict:
         info = {"version": rep["version"], "depuis": __version__, "notes": rel.get("notes", ""),
                 "date": time.strftime("%Y-%m-%d %H:%M"), "conserves": rep["conserves"], "vu": False}
         record(root, info)
+        set_installed_version(rep["version"])
         log.info("Mis à jour %s -> %s (%d fichiers, conservés : %s)", __version__, rep["version"],
                  len(rep["ecrits"]), rep["conserves"])
         return info

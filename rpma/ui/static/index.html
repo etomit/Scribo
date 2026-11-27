@@ -9,7 +9,7 @@
 </head>
 <body>
 <header>
-  <div class="brand"><img src="/static/logo.png" alt="" class="logo" width="28" height="28">Scribo <span class="muted">· greffier de réunion RP, 100 % local</span> <span class="tag" id="version"></span></div>
+  <div class="brand"><img src="/static/logo.png" alt="" class="logo" width="28" height="28">Scribo <span class="tag" id="version"></span></div>
   <nav>
     <button data-tab="reunion" class="active">Réunion</button>
     <button data-tab="historique">Réunions passées</button>
@@ -30,9 +30,7 @@
 <main>
 <!-- ============================================================ RÉUNION -->
 <section id="tab-reunion" class="tab active">
-  <div id="first-run" class="first-run hidden">👋 <b>Bienvenue !</b> Commencez par vous ajouter dans l'onglet
-    <b>Agents &amp; voix</b> (matricule, nom RP, grade) en cochant <b>« C'est moi »</b> : votre micro sera à votre nom.
-    Ajoutez ensuite les agents de votre service.</div>
+  <div id="first-run" class="first-run hidden">Ajoutez-vous d'abord dans <b>Agents &amp; voix</b> en cochant <b>« C'est moi »</b>, puis les agents de votre service.</div>
   <div class="grid2">
     <div class="card">
       <h2>Sources</h2>
@@ -100,7 +98,7 @@
       <div class="row buttons"><button id="ag-save" class="primary">Enregistrer</button><button id="ag-new" class="ghost">Nouveau</button></div>
       <hr>
       <h3>Inscrire la voix</h3>
-      <p class="small muted">10 à 30 s de parole de l'agent SEUL (les autres se taisent). Plus c'est long et varié, mieux c'est. Via l'application = sa voix telle qu'elle arrive dans le jeu (radio, proximité) : recommandé.</p>
+      <p class="small muted">10 à 30 s de l'agent parlant seul. Source « Application » de préférence.</p>
       <label>Source
         <select id="en-source"><option value="application">Application (voix dans le jeu)</option><option value="micro">Micro (si l'agent parle sur ce PC)</option><option value="fichier">Fichier audio</option></select>
       </label>
@@ -128,8 +126,7 @@
     </div>
     <div class="card">
       <h2>knowledge/lexique.yaml</h2>
-      <p class="small muted">Les variantes épelées (« elle esse pé dé ») et les codes en lettres (« dix-treize ») sont reconnus automatiquement. Une sauvegarde .bak est faite à chaque enregistrement.</p>
-      <textarea id="lx-yaml" rows="28" spellcheck="false" class="mono"></textarea>
+            <textarea id="lx-yaml" rows="28" spellcheck="false" class="mono"></textarea>
       <div class="row buttons"><button id="lx-save" class="primary">Enregistrer</button><span id="lx-msg" class="small"></span></div>
     </div>
   </div>
@@ -139,7 +136,7 @@
 <section id="tab-documents" class="tab">
   <div class="card">
     <h2>Documents de référence (knowledge/docs)</h2>
-    <p class="small muted">PDF, DOCX, MD, TXT : règlement, SOP, codes radio… Ils servent à la relecture de la transcription (RAG). Réindexation automatique à chaque modification (hors réunion).</p>
+    <p class="small muted">PDF, DOCX, MD ou TXT : règlement, SOP, codes radio…</p>
     <div class="row"><input type="file" id="doc-file" multiple><button id="doc-up">Ajouter</button><button id="doc-reindex" class="ghost">Réindexer tout</button></div>
     <ul id="docs" class="list"></ul>
     <p id="doc-msg" class="small"></p>

@@ -12,6 +12,7 @@ import io
 import json
 import logging
 import shutil
+import sys
 import threading
 import webbrowser
 from pathlib import Path
@@ -488,6 +489,23 @@ def create_app(services: Services) -> FastAPI:
     return app
 
 
+APP_MUTEX = "ScriboAppMutex"   # même nom que AppMutex dans installer/scribo.iss
+
+
+def app_mutex():
+    """Signale « Scribo est ouvert » à l'installateur / au désinstalleur (ils demandent de le fermer).
+
+    Le mutex nommé vit tant que le processus tourne ; Windows le libère à sa fin."""
+    if sys.platform != "win32":
+        return None
+    try:
+        import ctypes
+
+        return ctypes.windll.kernel32.CreateMutexW(None, False, APP_MUTEX)
+    except Exception:
+        return None
+
+
 def run(services: Services, mode: str | None = None) -> None:
     """mode : « fenetre » (défaut), « navigateur » ou « serveur » (sans rien ouvrir)."""
     import uvicorn
@@ -496,6 +514,7 @@ def run(services: Services, mode: str | None = None) -> None:
 
     app = create_app(services)
     cfg = services.cfg.interface
+    app.state.mutex = app_mutex()
     app.state.hotkeys.start()
     app.state.quit = lambda: None     # remplacé ci-dessous selon le mode (fenêtre / serveur)
 

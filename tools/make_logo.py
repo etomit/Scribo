@@ -115,7 +115,42 @@ def main() -> None:
         sheet.paste(f, (x, 260 - s), f)
         x += s + 10
     sheet.save(ROOT / "data" / "logo_planche.png")
+    wizard_images(full)
     print("Logo écrit dans", OUT)
+
+
+def _font(size: int, bold: bool = True):
+    from PIL import ImageFont
+
+    for name in (("segoeuib.ttf", "arialbd.ttf") if bold else ("segoeui.ttf", "arial.ttf")):
+        try:
+            return ImageFont.truetype(name, size)
+        except OSError:
+            continue
+    return ImageFont.load_default()
+
+
+def wizard_images(full: Image.Image) -> None:
+    """Images de l'installateur (installer/scribo.iss) : bandeau gauche 430x824 (rapport 164:314) et
+    vignette 147x147 en haut à droite. Grandes tailles : Inno Setup les réduit selon le DPI."""
+    out = ROOT / "installer"
+    out.mkdir(exist_ok=True)
+    w, h = 430, 824
+    img = Image.new("RGB", (w, h))
+    d = ImageDraw.Draw(img)
+    for y in range(h):
+        t = y / (h - 1)
+        d.line([(0, y), (w, y)], fill=tuple(int(a + (b - a) * t) for a, b in zip(NAVY_TOP, NAVY_BOTTOM)))
+    logo = full.resize((300, 300), Image.LANCZOS)
+    img.paste(logo, ((w - 300) // 2, 150), logo)
+    for text, size, bold, color, y in (("Scribo", 74, True, GOLD, 480), ("Greffier de réunion", 30, False, WHITE, 580),
+                                       ("100 % local", 30, False, WHITE, 622)):
+        f = _font(size, bold)
+        tw = d.textlength(text, font=f)
+        d.text(((w - tw) / 2, y), text, font=f, fill=color)
+    d.line([(w // 2 - 60, 690), (w // 2 + 60, 690)], fill=GOLD, width=3)
+    img.save(out / "assistant.png", optimize=True)
+    full.resize((147, 147), Image.LANCZOS).save(out / "assistant_petit.png", optimize=True)
 
 
 if __name__ == "__main__":

@@ -8,7 +8,7 @@ Valeurs fixées à partir des mesures sur la machine de référence (RTX 4080 SU
   - disque : modèles ≈ 9 Go + LLM ≈ 8 Go + Python/PyTorch ≈ 6 Go + réunions (FLAC ≈ 0,7 Go / heure).
 Référence mesurée : réunion d'1 h -> transcription + récap en ~4-5 min sur la config recommandée.
 
-Les mêmes valeurs sont recopiées dans installer/Installer Scribo.cmd (un test vérifie qu'elles concordent).
+Les mêmes valeurs sont recopiées dans installer/scribo.iss (un test vérifie qu'elles concordent).
 """
 
 from __future__ import annotations
@@ -30,11 +30,10 @@ TOLERANCE = 0.94               # une barrette de 16 Go est vue comme ~15,8 Go : 
 REFERENCE = "RTX 4080 SUPER 16 Go, Ryzen 7 7800X3D, 64 Go : réunion d'1 h traitée en ~4-5 min"
 
 CONSEQUENCES = {
-    "vram_go": "le récap (IA) tournera en partie sur le processeur : nettement plus long, et la transcription "
-               "peut manquer de mémoire (erreurs) si le jeu reste ouvert",
-    "ram_go": "risque de ralentissements ou de plantage pendant le traitement, surtout avec le jeu ouvert",
-    "coeurs": "traitement plus lent et jeu moins fluide pendant l'enregistrement",
-    "disque_go": "les modèles d'IA risquent de ne pas pouvoir être installés, et les réunions prennent de la place",
+    "vram_go": "récap plus lent, manque de mémoire possible avec le jeu ouvert",
+    "ram_go": "ralentissements ou plantages possibles",
+    "coeurs": "traitement plus lent",
+    "disque_go": "place insuffisante pour les modèles",
 }
 
 
@@ -125,12 +124,10 @@ def evaluate(info: dict) -> dict:
     else:
         level = "recommandee"
     summary = {
-        "recommandee": "Votre PC atteint la configuration recommandée.",
-        "minimum": "Votre PC atteint le minimum mais pas la configuration recommandée : Scribo fonctionne, "
-                   "mais le traitement après la réunion (transcription, récap) sera plus long.",
-        "insuffisante": "Votre PC est en dessous de la configuration minimum : les temps de traitement risquent d'être "
-                        "très longs, et des erreurs (manque de mémoire) sont possibles.",
-        "incompatible": "Votre PC ne permet pas de faire fonctionner Scribo correctement.",
+        "recommandee": "Configuration recommandée.",
+        "minimum": "Configuration minimum : le traitement sera plus long.",
+        "insuffisante": "Sous la configuration minimum : temps de traitement très longs, erreurs possibles.",
+        "incompatible": "Ce PC ne peut pas faire tourner Scribo.",
     }[level]
     return {"niveau": level, "resume": summary, "problemes": problems, "pc": info}
 

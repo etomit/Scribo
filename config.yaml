@@ -1,8 +1,4 @@
-# =============================================================================
-#  Scribo — configuration (un seul fichier, commenté en français)
-#  Toute modification est prise en compte au prochain démarrage de start.ps1,
-#  sauf mention contraire.
-# =============================================================================
+# Scribo — configuration. Prise en compte au prochain lancement.
 
 general:
   # Dossier des comptes rendus (un sous-dossier AAAA-MM-JJ_HHMM par réunion)
@@ -17,18 +13,16 @@ general:
 # -----------------------------------------------------------------------------
 audio:
   micro:
-    # Nom (ou partie du nom) du micro tel qu'affiché dans l'interface, ou null = micro par défaut de Windows
+    # Nom (ou partie du nom) du micro ; null ou introuvable = micro par défaut de Windows
     peripherique: "RODE NT-USB"
-    # API audio : WASAPI recommandé (latence faible, partage avec Discord/FiveM)
+    # WASAPI : partage le micro avec Discord / FiveM
     api: "Windows WASAPI"
     # Gain logiciel appliqué à l'enregistrement (dB). 0 = inchangé.
     gain_db: 0
   application:
     # Cible par défaut : fivem | discord | pid:1234 | exe:NomDuProgramme.exe
     cible: fivem
-    # Profils : expressions régulières sur le nom des exécutables.
-    # La capture vise le processus RACINE de l'arborescence (ses enfants sont inclus),
-    # ex. FiveM.exe -> FiveM_b3258_GTAProcess.exe, FiveM_ChromeBrowser.exe…
+    # Motifs (regex) des exécutables ; les processus enfants sont capturés aussi
     profils:
       fivem:
         libelle: "FiveM / GTA V"
@@ -39,31 +33,24 @@ audio:
     # Format demandé au module natif (Windows convertit si besoin)
     frequence: 48000
     canaux: 2
-    # Relance automatique de la capture si le jeu redémarre (changement de serveur…)
+    # Reprend la capture si le jeu redémarre
     reconnexion_auto: true
   # Format des pistes brutes conservées pour retraitement : flac (compact) ou wav
   format_brut: flac
 
 # -----------------------------------------------------------------------------
 asr:
-  # Modèle pour le direct. Choisi sur mesures (docs/BENCHMARKS.md, RTX 4080 Super, 25/11/2026) :
-  # large-v3 float16 = 0,31 s par énoncé (médiane), WER lexique 7,0 % ; large-v3-turbo = 0,12 s mais
-  # 9,1 % (> 2 points du meilleur). Si le jeu saccade pendant une session : revenir à large-v3-turbo.
-  # Relancez « tools\bench_asr.py » après un changement de matériel ou de pilote.
+  # Direct (si live.activer). Mesuré (docs/BENCHMARKS.md) : large-v3 WER 7,0 %, large-v3-turbo 9,1 %
   modele_live: large-v3
-  # Modèle pour la passe finale (meilleure qualité, sert au compte rendu)
+  # Passe finale, à l'arrêt
   modele_final: large-v3
   device: cuda
-  # float16 = meilleur compromis sur RTX 40xx ; int8_float16 = moins de VRAM
-  # (mesuré : avec large-v3, int8_float16 n'économise pas de VRAM ici → float16 conservé)
+  # float16 ; int8_float16 n'économise pas de VRAM avec large-v3 (mesuré)
   compute_type: float16
   langue: fr
   live:
-    # false (défaut) : ENREGISTREMENT SEUL pendant la réunion, transcription précise (modele_final,
-    # passe complète) à l'arrêt. Rien n'est chargé sur le GPU pendant le jeu.
-    # Constaté en jeu (26/11/2026, 8 min sur FiveM) : le direct partageait le GPU avec le jeu
-    # (GPU 71 % en moyenne, VRAM 13,2 Go), retard jusqu'à 24 s et fragments faux ou inventés ;
-    # la passe finale sur le même audio était correcte. true : réactive l'affichage en direct.
+    # false : enregistrement seul, transcription à l'arrêt. Le direct (true), mesuré en jeu : GPU 71 %,
+    # retard jusqu'à 24 s, fragments faux.
     activer: false
     # Durée max d'un fragment avant découpe forcée (s)
     fenetre_max_s: 8.0
@@ -111,9 +98,7 @@ rag:
 
 # -----------------------------------------------------------------------------
 locuteurs:
-  # Diarisation (séparation des voix de la piste application). Nécessite un jeton
-  # Hugging Face (saisi une fois par install.ps1, stocké dans le Gestionnaire
-  # d'identifiants Windows) et l'acceptation des conditions du modèle.
+  # Diarisation : nécessite un jeton Hugging Face (python -m rpma token), sinon méthode de repli
   diarisation_modele: pyannote/speaker-diarization-community-1
   # Empreintes vocales : speechbrain (ECAPA) | pyannote (WeSpeaker ResNet34)
   empreinte: speechbrain
@@ -140,11 +125,9 @@ llm:
   # Fenêtre de contexte demandée à Ollama (jetons)
   contexte: 16384
   temperature: 0.2
-  # Plafond de jetons par réponse du LLM : coupe une réponse partie en boucle (constaté : 7 min 30 perdues
-  # sur une réunion de 8 min) ; une réponse normale fait ~1 500 jetons. Nouvel essai automatique ensuite.
+  # Coupe une réponse partie en boucle (une réponse normale : ~1 500 jetons), puis nouvel essai
   max_jetons_sortie: 4096
-  # Livrable principal : le RÉCAP court (« Avis 70 : … », prêt pour Discord / Google Docs).
-  # true : ajoute aussi le compte rendu détaillé (résumé, décisions, tâches, par agent) ; 2× plus de temps LLM.
+  # true : compte rendu détaillé en plus du récap (2× plus de temps LLM)
   compte_rendu_detaille: false
   # Taille des morceaux de transcription pour le résumé hiérarchique (jetons estimés)
   taille_morceau: 5000
@@ -157,15 +140,11 @@ llm:
 interface:
   hote: 127.0.0.1
   port: 7860
-  # true : interface dans sa propre fenêtre Windows (pas d'onglet de navigateur) ; la fermer quitte l'outil.
-  # false : interface dans le navigateur (si ouvrir_navigateur: true) sur http://hote:port
+  # true : fenêtre dédiée ; false : navigateur
   fenetre: true
   ouvrir_navigateur: true
-  # Raccourcis globaux (fonctionnent jeu au premier plan). Modificateurs : ctrl, alt, shift, win.
-  # Touches : f1-f24, a-z, 0-9, num0-num9, pageup, pagedown, home, end, insert, delete, pause…
-  # Pas de F9/F10 : déjà pris par le logiciel d'enregistrement vidéo de l'utilisateur.
-  # Clavier AZERTY : Ctrl+Alt = AltGr ; AltGr+N et AltGr+P ne tapent aucun caractère, donc pas de conflit en écrivant.
-  # Ctrl+Alt+M était souhaité mais est déjà pris par une autre application sur cette machine.
+  # Raccourcis globaux. Modificateurs : ctrl, alt, shift, win. Touches : f1-f24, a-z, 0-9, num0-num9, pause…
+  # En AZERTY, Ctrl+Alt = AltGr : AltGr+N et AltGr+P ne tapent aucun caractère.
   raccourci_demarrer_arreter: ctrl+alt+n
   raccourci_pause: ctrl+alt+p
   # Bip de confirmation des raccourcis (utile en jeu)
@@ -183,7 +162,6 @@ performance:
 
 # -----------------------------------------------------------------------------
 mises_a_jour:
-  # Au lancement (raccourci Scribo), si Internet répond : installe la dernière version PUBLIÉE.
-  # Seule une requête de lecture vers GitHub ; vos réunions, voix, agents et documents ne bougent pas.
+  # Au lancement, installe la dernière version publiée (lecture seule sur GitHub)
   actives: true
   depot: etomit/Scribo

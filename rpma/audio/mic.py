@@ -55,7 +55,10 @@ def resolve_device(wanted: str | int | None, api_name: str) -> dict:
     for d in devs:
         if str(wanted).lower() in d["name"].lower():
             return d
-    raise RuntimeError(f"Micro « {wanted} » introuvable. Disponibles : {[d['name'] for d in devs]}")
+    # micro de config.yaml absent de ce PC (autre utilisateur, micro débranché) : micro par défaut
+    log.warning("Micro « %s » introuvable, micro par défaut utilisé. Disponibles : %s",
+                wanted, [d["name"] for d in devs])
+    return resolve_device(None, api_name)
 
 
 class MicCapture:

@@ -7,11 +7,14 @@ repris dans le compte rendu et documenté dans le README.
 from __future__ import annotations
 
 import csv
+import logging
 import threading
 import time
 from pathlib import Path
 
 import psutil
+
+log = logging.getLogger(__name__)
 
 
 class PerfMonitor:
@@ -23,6 +26,7 @@ class PerfMonitor:
         self._thread = threading.Thread(target=self._run, name="perf", daemon=True)
         self.samples: list[dict] = []
         self.latest: dict = {}
+        self.error: str | None = None      # exception du fil de mesure (diagnostic)
         self._procs: dict[int, psutil.Process] = {}
         self._nvml = None
         self._handle = None
@@ -59,6 +63,13 @@ class PerfMonitor:
         return tree
 
     def _run(self) -> None:
+        try:
+            self._measure()
+        except Exception as e:  # le fil ne doit jamais mourir en silence
+            self.error = f"{type(e).__name__}: {e}"
+            log.warning("Mesure de performance interrompue : %s", self.error)
+
+    def _measure(self) -> None:
         procs = self._proc_tree()
         for p in procs:
             try:
