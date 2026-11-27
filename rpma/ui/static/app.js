@@ -20,12 +20,23 @@ function log(msg, err = false) {
   d.textContent = `${new Date().toLocaleTimeString()} — ${msg}`;
   $("#log").prepend(d);
 }
+const logErr = (e) => log(e.message, true);
+
+// ------------------------------------------------------------------ thème (clair / sombre / comme Windows)
+function applyTheme(mode) {
+  if (mode === "light" || mode === "dark") document.documentElement.dataset.theme = mode;
+  else delete document.documentElement.dataset.theme;
+  try { localStorage.setItem("theme", mode); } catch (e) { /* stockage indisponible : thème pour cette session */ }
+  document.querySelectorAll("[data-theme-set]").forEach((b) => b.classList.toggle("on", b.dataset.themeSet === mode));
+}
+document.querySelectorAll("[data-theme-set]").forEach((b) => b.onclick = () => applyTheme(b.dataset.themeSet));
+applyTheme((() => { try { return localStorage.getItem("theme") || "system"; } catch (e) { return "system"; } })());
 
 // ------------------------------------------------------------------ onglets
 document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => {
   document.querySelectorAll("nav button").forEach((x) => x.classList.toggle("active", x === b));
   document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.id === "tab-" + b.dataset.tab));
-  ({ historique: loadMeetings, agents: loadAgents, lexique: loadLexique, documents: loadDocs }[b.dataset.tab] || (() => {}))();
+  ({ historique: loadMeetings, agents: loadAgents, modeles: loadTemplates, lexique: loadLexique, documents: loadDocs }[b.dataset.tab] || (() => {}))();
 }));
 
 // ------------------------------------------------------------------ sources & état
@@ -40,9 +51,7 @@ async function loadSources() {
 }
 $("#btn-refresh").onclick = loadSources;
 
-let sessionState = null;
 function setState(st) {
-  sessionState = st;
   const rec = st === "enregistrement" || st === "pause";
   $("#btn-start").disabled = rec || st === "arret";
   $("#btn-pause").disabled = !rec;
@@ -61,18 +70,63 @@ function prettyKey(spec) {
     k.trim().toUpperCase()).join("+");
 }
 
-// Enregistrement seul (défaut) : pas de texte pendant la réunion, la transcription est faite à l'arrêt.
-function liveMode(direct, s) {
-  $("#live-title").textContent = direct ? "Transcription en direct" : "Transcription";
-  const hint = $("#live-hint");
-  if (direct || !hint) return;
-  const etat = s ? s.etat : "";
-  hint.innerHTML = etat === "enregistrement"
-    ? "<b>● Enregistrement en cours.</b> La transcription se fera à l'arrêt."
-    : etat === "pause" ? "<b>❚❚ En pause</b> : rien n'est enregistré."
-    : etat === "traitement" ? "Transcription en cours. Le résultat sera dans « Réunions passées »."
-    : "La transcription se fait à l'arrêt de l'enregistrement.";
+// ------------------------------------------------------------------ raccourcis modifiables
+let kbMap = null;   // disposition réelle du clavier (AZERTY…) : « KeyQ » -> « a »
+try { navigator.keyboard?.getLayoutMap?.().then((m) => { kbMap = m; }).catch(() => {}); } catch (e) { /* non disponible */ }
+const HK_KEYS = { Space: "space", Enter: "enter", Tab: "tab", Pause: "pause", Insert: "insert", Delete: "delete", Home: "home",
+  End: "end", PageUp: "pageup", PageDown: "pagedown", ScrollLock: "scrolllock", PrintScreen: "printscreen" };
+function keySpec(e) {
+  const mods = [];
+  if (e.ctrlKey) mods.push("ctrl"); if (e.altKey) mods.push("alt"); if (e.shiftKey) mods.push("shift"); if (e.metaKey) mods.push("win");
+  const code = e.code || "";
+  let k = null;
+  if (/^F([1-9]|1\d|2[0-4])$/.test(e.key)) k = e.key.toLowerCase();
+  else if (/^Key[A-Z]$/.test(code)) {
+    const lay = kbMap && kbMap.get(code);
+    k = lay && /^[a-z]$/i.test(lay) ? lay.toLowerCase() : (/^[a-z]$/i.test(e.key) ? e.key.toLowerCase() : code.slice(3).toLowerCase());
+  } else if (/^Digit\d$/.test(code)) k = code.slice(5);
+  else if (/^Numpad\d$/.test(code)) k = "num" + code.slice(6);
+  else if (HK_KEYS[e.key] || HK_KEYS[code]) k = HK_KEYS[e.key] || HK_KEYS[code];
+  return { mods, key: k };
 }
+async function hkSuspend(on) { try { await api("/api/raccourcis/suspendre", { method: "POST", json: { suspendre: on } }); } catch (e) { /* hors Windows */ } }
+function hkClose(resume) {
+  $("#hk-panel").classList.add("hidden");
+  document.querySelectorAll(".hk-input").forEach((i) => i.classList.remove("capture"));
+  if (resume) hkSuspend(false);
+}
+document.querySelectorAll(".hk-input").forEach((inp) => {
+  inp.onfocus = () => { inp.classList.add("capture"); inp.dataset.prev = inp.dataset.spec || ""; inp.value = "Appuyez sur la combinaison…"; };
+  inp.onblur = () => { inp.classList.remove("capture"); if (!inp.dataset.spec || inp.value.startsWith("Appuyez")) { inp.dataset.spec = inp.dataset.prev || ""; inp.value = prettyKey(inp.dataset.spec); } };
+  inp.onkeydown = (e) => {
+    e.preventDefault(); e.stopPropagation();
+    if (e.key === "Escape" && !e.ctrlKey && !e.altKey && !e.shiftKey) { inp.blur(); return; }
+    const { mods, key } = keySpec(e);
+    if (!key) { inp.value = mods.length ? prettyKey(mods.join("+")) + "+…" : "Appuyez sur la combinaison…"; return; }
+    inp.dataset.spec = [...mods, key].join("+");
+    inp.value = prettyKey(inp.dataset.spec);
+    $("#hk-msg").textContent = "";
+    inp.blur();
+  };
+});
+$("#hk-edit").onclick = async () => {
+  const r = await api("/api/raccourcis");
+  $("#hk-start").dataset.spec = r.demarrer_arreter; $("#hk-start").value = prettyKey(r.demarrer_arreter);
+  $("#hk-pause").dataset.spec = r.pause; $("#hk-pause").value = prettyKey(r.pause);
+  $("#hk-msg").textContent = "";
+  $("#hk-panel").classList.remove("hidden");
+  await hkSuspend(true);   // sinon taper la combinaison actuelle déclencherait l'enregistrement
+};
+$("#hk-cancel").onclick = () => hkClose(true);
+$("#hk-save").onclick = async () => {
+  try {
+    const r = await api("/api/raccourcis", { method: "PUT", json: { demarrer_arreter: $("#hk-start").dataset.spec, pause: $("#hk-pause").dataset.spec } });
+    if (r.erreurs && r.erreurs.length) { $("#hk-msg").textContent = "⚠ " + r.erreurs.join(" ; "); log(r.erreurs.join(" ; "), true); return; }
+    log(`Raccourcis : ${prettyKey(r.demarrer_arreter)} = démarrer/arrêter · ${prettyKey(r.pause)} = pause`);
+    hkClose(false);
+    poll();
+  } catch (e) { $("#hk-msg").textContent = "✖ " + e.message; }
+};
 
 // Mises à jour : bandeau « nouvelle version » et notes de la version qui vient d'être installée
 let majShown = "";
@@ -122,9 +176,8 @@ function pcBanner(c) {
 async function poll() {
   try {
     const e = await api("/api/etat");
-    $("#st-models").textContent = (e.direct ? `ASR direct ${e.asr_live} / final ${e.asr_final}` : `ASR ${e.asr_final} (après la réunion)`)
+    $("#st-models").textContent = `ASR ${e.asr_final} (après la réunion)`
       + ` · LLM ${e.llm_modele} ${e.ollama ? "✔" : "(Ollama arrêté)"}`;
-    liveMode(e.direct, e.session);
     majBanner(e);
     pcBanner(e.config_pc);
     $("#first-run").classList.toggle("hidden", e.moi_defini !== false);
@@ -154,40 +207,20 @@ $("#chk-consent").onchange = (ev) => api("/api/consentement", { method: "POST", 
 $("#btn-start").onclick = async () => {
   if (!$("#chk-consent").checked) { alert("Cochez d'abord « J'ai prévenu les participants »."); return; }
   try {
-    $("#live").innerHTML = "";
     await api("/api/reunion/demarrer", { method: "POST", json: {
       consentement: true, micro: $("#sel-micro").value, cible: $("#sel-cible").value, titre: $("#inp-titre").value,
-      micro_actif: $("#chk-mic").checked, application_active: $("#chk-app").checked } });
-  } catch (e) { log(e.message, true); }
+      micro_actif: $("#chk-mic").checked, application_active: $("#chk-app").checked, modele: $("#sel-modele").value } });
+  } catch (e) { logErr(e); }
 };
-$("#btn-pause").onclick = () => api("/api/reunion/pause", { method: "POST" }).catch((e) => log(e.message, true));
-$("#btn-stop").onclick = () => api("/api/reunion/arreter", { method: "POST" }).catch((e) => log(e.message, true));
+$("#btn-pause").onclick = () => api("/api/reunion/pause", { method: "POST" }).catch(logErr);
+$("#btn-stop").onclick = () => api("/api/reunion/arreter", { method: "POST" }).catch(logErr);
 
 // ------------------------------------------------------------------ flux temps réel
-function segRow(seg) {
-  const d = document.createElement("div");
-  d.className = "seg" + (seg.track === "micro" ? " me" : "") + (seg.partial ? " partial" : "");
-  d.id = "seg-" + seg.id;
-  d.innerHTML = `<span class="t">${fmt(seg.start)}</span><span class="who" title="${seg.score ? "similarité " + seg.score : ""}">${esc(seg.speaker)}</span><span>${esc(seg.text)}</span>`;
-  return d;
-}
-function addSeg(seg) {
-  const live = $("#live");
-  if (live.querySelector("p.muted")) live.innerHTML = "";
-  const old = document.getElementById("seg-" + seg.id);
-  const row = segRow(seg);
-  const atBottom = live.scrollHeight - live.scrollTop - live.clientHeight < 40;
-  if (old) old.replaceWith(row); else live.appendChild(row);
-  if (atBottom) live.scrollTop = live.scrollHeight;
-}
-
 function connectWS() {
   const ws = new WebSocket(`ws://${location.host}/ws`);
   ws.onmessage = (m) => {
     const e = JSON.parse(m.data);
-    if (e.type === "segment" || e.type === "partial") addSeg(e);
-    else if (e.type === "partial_clear") { const o = document.getElementById(`seg-${e.track}-${e.uid}`); if (o) o.remove(); }
-    else if (e.type === "status") { if (e.etat) setState(e.etat); if (e.message) log(e.message); }
+    if (e.type === "status") { if (e.etat) setState(e.etat); if (e.message) log(e.message); }
     else if (e.type === "progress") {
       $("#prog").classList.remove("hidden");
       $("#prog-bar").style.width = Math.round(e.valeur * 100) + "%";
@@ -229,9 +262,9 @@ function playRange(start, end) {
 async function showMeeting(id) {
   const v = $("#meeting-view");
   v.innerHTML = '<p class="muted">Chargement…</p>';
-  const m = await api("/api/reunions/" + encodeURIComponent(id));
-  const agents = await api("/api/agents");
   const eid = encodeURIComponent(id);
+  const m = await api("/api/reunions/" + eid);
+  const agents = await api("/api/agents");
   const segs = m.transcription ? m.transcription.segments : [];
   const spk = speakerStats(segs);
   const agentOpts = agents.map((a) => `<option value="${esc(a.id)}">${esc(a.label)}</option>`).join("");
@@ -240,23 +273,22 @@ async function showMeeting(id) {
   const nMsg = R ? R.messages_discord.length : 0;
   v.innerHTML = `
     <div class="row"><h2 style="flex:1">${esc((m.meta || {}).titre_date || id)}</h2>
-      <button id="mv-regen">↻ Régénérer le récap</button><button id="mv-redo" class="ghost">Retraiter tout</button><button id="mv-del" class="ghost">Supprimer</button></div>
+      <select id="mv-modele" title="Modèle de compte rendu"></select><button id="mv-regen">↻ Régénérer</button><button id="mv-redo" class="ghost">Retraiter tout</button><button id="mv-del" class="ghost">Supprimer</button></div>
     ${m.audio ? `<div class="player"><audio id="mv-audio" controls preload="metadata" src="/api/reunions/${eid}/audio"></audio>
       <a class="small" href="/api/reunions/${eid}/audio" download="${esc(id)}.mp3">Télécharger le MP3</a></div>` : ""}
 
-    ${R ? `<div class="recap-box"><div class="row"><h3 style="flex:1;margin:0">Récap</h3>
-      ${R.messages_discord.map((_, i) => `<button class="primary" data-discord="${i}">Copier pour Discord${nMsg > 1 ? ` (${i + 1}/${nMsg})` : ""}</button>`).join("")}
-      <button id="mv-gdoc">Copier pour Google Docs</button></div>
-      <div class="recap">${md(R.texte)}</div>
-      ${nMsg > 1 ? `<p class="muted small">Découpé en ${nMsg} messages (limite Discord).</p>` : ""}</div>` : ""}
+    ${R ? `<div class="recap-box"><div class="row"><h3 style="flex:1;margin:0">${esc(R.modele_nom || "Récap")}</h3>
+      ${R.riche ? "" : R.messages_discord.map((_, i) => `<button class="primary" data-discord="${i}">Copier pour Discord${nMsg > 1 ? ` (${i + 1}/${nMsg})` : ""}</button>`).join("")}
+      <button id="mv-gdoc" class="${R.riche ? "primary" : ""}">Copier pour Google Docs</button></div>
+      ${R.riche ? `<div class="doc-paper">${R.riche}</div>` : `<div class="recap">${md(R.texte)}</div>`}
+      ${nMsg > 1 && !R.riche ? `<p class="muted small">Découpé en ${nMsg} messages (limite Discord).</p>` : ""}</div>` : ""}
 
     ${spk.length ? `<div class="card-lite"><h3>Intervenants</h3>
-      <p class="muted small">▶ pour écouter, puis choisissez qui c'est.</p>
       <div class="speakers">${spk.map((o, k) => `
         <div class="spk" data-k="${k}">
           <button class="play" title="Écouter un extrait" data-t="${o.sample.start}" data-e="${o.sample.end}" ${m.audio ? "" : "disabled"}>▶</button>
           <div class="spk-name"><b>${esc(o.name)}</b><span class="muted small">${fmt(o.total)} de parole · ${o.n} interventions${o.method === "inconnu" ? " · <span class='tag warn'>non identifié</span>" : ""}</span></div>
-          <select class="spk-sel"><option value="">C'est…</option>${agentOpts}<option value="__autre">Autre nom…</option></select>
+          <select class="spk-sel"><option value="">C'est…</option><option value="__candidat">Le candidat</option>${agentOpts}<option value="__autre">Autre nom…</option></select>
           <button class="spk-ok" disabled>Renommer</button>
           <input class="spk-free hidden" placeholder="Nom de la personne">
         </div>`).join("")}</div>
@@ -264,7 +296,7 @@ async function showMeeting(id) {
 
     ${segs.length ? `<div class="card-lite"><h3>Transcription <span class="muted small">— clic = écouter</span></h3>
       <div class="tr-lines" id="mv-lines">${segs.map((sg) => `<div class="seg line${sg.track === "micro" ? " me" : ""}" data-t="${sg.start}"><span class="t">${fmt(sg.start)}</span><span class="who">${esc(sg.speaker)}</span><span>${esc(sg.text)}</span></div>`).join("")}</div></div>`
-      : (m.direct ? "<p class='muted'>Traitement non terminé. Transcription directe :</p>" + m.direct.map((sg) => `<div class="seg"><span class="t">${fmt(sg.start)}</span><span class="who">${esc(sg.speaker)}</span><span>${esc(sg.text)}</span></div>`).join("") : "<p class='muted'>Pas encore de transcription.</p>")}
+      : "<p class='muted'>Pas encore de transcription.</p>"}
 
     ${m.markdown ? `<details class="more"><summary>Compte rendu complet et fichiers</summary><p class="small">${files}</p><div class="report">${md(m.markdown)}</div></details>` : ""}`;
 
@@ -300,16 +332,20 @@ async function showMeeting(id) {
     ok.onclick = async () => {
       ok.disabled = true;
       try {
-        const agent = sel.value !== "__autre" ? sel.value : "";
+        const cand = sel.value === "__candidat";
+        const agent = sel.value !== "__autre" && !cand ? sel.value : "";
         const r = await api(`/api/reunions/${eid}/renommer`, { method: "POST", json: {
-          ancien: o.name, agent_id: agent, nouveau: agent ? "" : free.value.trim(), apprendre: $("#mv-learn").checked } });
+          ancien: o.name, agent_id: agent, nouveau: cand ? "Candidat" : (agent ? "" : free.value.trim()),
+          apprendre: cand ? false : $("#mv-learn").checked } });
         log(`${o.name} → ${r.label} (${r.segments} interventions)${r.empreinte_mise_a_jour ? ", voix mémorisée" : ""}`);
         showMeeting(id);
       } catch (e) { log(e.message, true); refresh(); }
     };
   });
-  $("#mv-regen").onclick = () => api(`/api/reunions/${eid}/regenerer`, { method: "POST" }).then(() => log("Régénération du récap lancée")).catch((e) => log(e.message, true));
-  $("#mv-redo").onclick = () => api(`/api/reunions/${eid}/retraiter`, { method: "POST", json: { garder_asr: confirm("Réutiliser la transcription Whisper existante (plus rapide) ?") } }).then(() => log("Retraitement lancé")).catch((e) => log(e.message, true));
+  fillTemplateSelect($("#mv-modele"), (R && R.modele) || ((m.meta || {}).modele));
+  $("#mv-regen").onclick = () => api(`/api/reunions/${eid}/regenerer`, { method: "POST", json: { modele: $("#mv-modele").value } })
+    .then(() => log(`Régénération lancée : ${$("#mv-modele").selectedOptions[0]?.textContent || ""}`)).catch(logErr);
+  $("#mv-redo").onclick = () => api(`/api/reunions/${eid}/retraiter`, { method: "POST", json: { garder_asr: confirm("Réutiliser la transcription Whisper existante (plus rapide) ?") } }).then(() => log("Retraitement lancé")).catch(logErr);
   $("#mv-del").onclick = async () => { if (confirm("Supprimer définitivement cette réunion et ses enregistrements ?")) { await api(`/api/reunions/${eid}`, { method: "DELETE" }); loadMeetings(); v.innerHTML = ""; } };
 }
 
@@ -413,6 +449,201 @@ $("#doc-reindex").onclick = async () => {
   try { const r = await api("/api/documents/reindexer", { method: "POST" }); $("#doc-msg").textContent = `✔ ${JSON.stringify(r)}`; } catch (e) { $("#doc-msg").textContent = "✖ " + e.message; }
 };
 
-loadSources().catch((e) => log(e.message, true));
+// ------------------------------------------------------------------ modèles de compte rendu
+let TPL = { modeles: [], moteurs: {}, defaut: "" }, tplCur = null, tplTimer = null;
+
+async function refreshTemplates() {
+  TPL = await api("/api/modeles");
+  fillTemplateSelect($("#sel-modele"), $("#sel-modele").value || TPL.defaut);
+  return TPL;
+}
+function fillTemplateSelect(sel, chosen) {
+  if (!sel) return;
+  const fill = () => {
+    sel.innerHTML = TPL.modeles.map((t) => `<option value="${esc(t.id)}">${esc(t.nom)}${t.id === TPL.defaut ? " (par défaut)" : ""}</option>`).join("");
+    sel.value = chosen && TPL.modeles.some((t) => t.id === chosen) ? chosen : TPL.defaut;
+  };
+  if (TPL.modeles.length) fill(); else refreshTemplates().then(fill).catch(() => {});
+}
+
+async function loadTemplates(selectId) {
+  await refreshTemplates();
+  const list = $("#tpl-list");
+  list.innerHTML = TPL.modeles.map((t) => `<li data-id="${esc(t.id)}" class="${tplCur && tplCur.id === t.id ? "sel" : ""}">
+      <span>${esc(t.nom)}<br><span class="small muted">${esc(t.description || TPL.moteurs[t.moteur] || "")}</span></span>
+      <span class="tpl-badges">${t.id === TPL.defaut ? '<span class="tag">défaut</span>' : ""}${t.personnalise && t.integre ? '<span class="tag warn">modifié</span>' : ""}${!t.integre ? '<span class="tag">perso</span>' : ""}</span></li>`).join("");
+  list.querySelectorAll("li[data-id]").forEach((li) => li.onclick = () => showTemplate(li.dataset.id));
+  const want = selectId || (tplCur && tplCur.id) || TPL.defaut;
+  if (want) showTemplate(want);
+}
+
+function partRow(p = { titre: "", consigne: "" }) {
+  const d = document.createElement("div");
+  d.className = "tpl-part";
+  d.innerHTML = `<div class="row"><input class="p-titre" placeholder="Titre de la partie (ex. Partie 2 — Avis)" value="${esc(p.titre)}">
+      <button class="ghost p-up" title="Monter">↑</button><button class="ghost p-del" title="Supprimer la partie">✕</button></div>
+    <textarea class="p-consigne" rows="2" placeholder="Ce que l'IA doit écrire dans cette partie">${esc(p.consigne)}</textarea>`;
+  d.querySelector(".p-del").onclick = () => { d.remove(); tplChanged(); };
+  d.querySelector(".p-up").onclick = () => { if (d.previousElementSibling) d.parentNode.insertBefore(d, d.previousElementSibling); tplChanged(); };
+  d.querySelectorAll("input,textarea").forEach((x) => x.oninput = tplChanged);
+  return d;
+}
+
+function tplFromForm() {
+  return {
+    id: tplCur ? tplCur.id : "", nom: $("#t-nom").value.trim(), description: $("#t-desc").value.trim(), moteur: $("#t-moteur").value,
+    contexte: $("#t-contexte").value.trim(), roles: $("#t-roles").value.trim(), consignes: $("#t-consignes").value.trim(),
+    criteres: $("#t-criteres").value.split("\n").map((x) => x.trim()).filter(Boolean),
+    parties: [...document.querySelectorAll("#t-parties .tpl-part")].map((d) => ({ titre: d.querySelector(".p-titre").value.trim(), consigne: d.querySelector(".p-consigne").value.trim() })).filter((p) => p.titre),
+    lexique_rp: $("#t-lexique").checked, amorce_whisper: $("#t-amorce").value.trim(),
+    verbatim: $("#t-verbatim").checked,
+    trame_html: $("#t-trame").innerHTML, consignes_questions: $("#t-cq").value.trim(),
+    consignes_reponses: $("#t-cr").value.trim(), documents: $("#t-docs").checked,
+  };
+}
+
+function tplChanged() {
+  $("#t-save").disabled = false;
+  $("#t-msg").textContent = "Modifications non enregistrées";
+  $("#t-libre").classList.toggle("hidden", $("#t-moteur").value !== "parties");
+  $("#t-trame-box").classList.toggle("hidden", $("#t-moteur").value !== "trame");
+  clearTimeout(tplTimer);
+  tplTimer = setTimeout(async () => {
+    try { renderPreview((await api("/api/modeles/apercu", { method: "POST", json: tplFromForm() })).apercu); }
+    catch (e) { $("#t-preview").innerHTML = `<p class="small" style="color:var(--danger)">${esc(e.message)}</p>`; }
+  }, 500);
+}
+
+function renderPreview(steps) {
+  $("#t-preview").innerHTML = steps.map((st) => `<div class="tpl-step">${esc(st.etape)}</div>
+    <div class="small muted">Instructions (système)</div><div class="tpl-prompt">${esc(st.systeme)}</div>
+    <div class="small muted">Message envoyé</div><div class="tpl-prompt">${esc(st.utilisateur)}</div>`).join("");
+}
+
+async function showTemplate(id) {
+  const t = await api("/api/modeles/" + encodeURIComponent(id));
+  const url = "/api/modeles/" + encodeURIComponent(t.id);
+  tplCur = t;
+  document.querySelectorAll("#tpl-list li").forEach((li) => li.classList.toggle("sel", li.dataset.id === id));
+  const moteurs = Object.entries(TPL.moteurs).map(([k, v]) => `<option value="${k}" ${k === t.moteur ? "selected" : ""}>${esc(v)}</option>`).join("");
+  $("#tpl-form").innerHTML = `
+    <div class="row"><h2 style="flex:1">${esc(t.nom)}</h2>
+      ${t.id === TPL.defaut ? '<span class="tag">modèle par défaut</span>' : '<button id="t-def" class="ghost">Utiliser par défaut</button>'}</div>
+    <label>Nom<input id="t-nom" value="${esc(t.nom)}"></label>
+    <label>Description<input id="t-desc" value="${esc(t.description)}" placeholder="À quoi sert ce modèle"></label>
+    <label>Type de document<select id="t-moteur">${moteurs}</select></label>
+    <label>Situation<textarea id="t-contexte" rows="3">${esc(t.contexte)}</textarea>
+</label>
+    <label>Qui parle<textarea id="t-roles" rows="2">${esc(t.roles)}</textarea>
+</label>
+    <div id="t-libre" class="${t.moteur === "parties" ? "" : "hidden"}">
+      <h3>Parties à rédiger</h3>
+      <div id="t-parties"></div>
+      <button id="t-addpart" class="ghost">+ Ajouter une partie</button>
+      <label>Grille d'évaluation (un critère par ligne)<textarea id="t-criteres" rows="4" placeholder="Motivation&#10;Connaissance des procédures&#10;Attitude">${esc((t.criteres || []).join("\n"))}</textarea>
+</label>
+    </div>
+    <div id="t-trame-box" class="${t.moteur === "trame" ? "" : "hidden"}">
+      <h3>Trame du document</h3>
+      <p class="field-help">Collée depuis Google Docs (couleurs gardées). Trous : <b>[VOTRE QUESTION]</b>, <b>[VOTRE MISE EN SITUATION]</b>, <b>[LA REPONSE DU CANDIDAT]</b>.</p>
+      <div id="t-trame" class="doc-paper trame-edit" contenteditable="true">${t.trame_html || ""}</div>
+      <label>Préparation des questions (avant l'entretien)<textarea id="t-cq" rows="6">${esc(t.consignes_questions || "")}</textarea></label>
+      <label>Écriture des réponses (après l'entretien)<textarea id="t-cr" rows="7">${esc(t.consignes_reponses || "")}</textarea></label>
+      <label class="check"><input type="checkbox" id="t-docs" ${t.documents ? "checked" : ""}> Utiliser les documents pour les questions</label>
+    </div>
+    <label>Consignes de rédaction${t.moteur === "trame" ? " (communes)" : ""}<textarea id="t-consignes" rows="${t.moteur === "parties" || t.moteur === "trame" ? 4 : 12}">${esc(t.consignes)}</textarea>
+</label>
+    <label class="check"><input type="checkbox" id="t-lexique" ${t.lexique_rp ? "checked" : ""}> Vocabulaire RP (lexique, codes radio)</label>
+    <label class="check"><input type="checkbox" id="t-verbatim" ${t.verbatim ? "checked" : ""}> Mot pour mot (garde les « euh », répétitions et « … »)</label>
+    <label>Phrase d'amorce de la transcription<input id="t-amorce" value="${esc(t.amorce_whisper)}" placeholder="Ex. Entretien d'embauche au LSPD.">
+</label>
+    <div class="row buttons">
+      <button id="t-save" class="primary" disabled>Enregistrer</button>
+      <button id="t-copy" class="ghost">Dupliquer</button>
+      <a class="btn-link" href="${url}/exporter" download>Exporter</a>
+      ${t.integre && t.personnalise ? '<button id="t-reset" class="ghost">Rétablir l\'original</button>' : ""}
+      ${!t.integre ? '<button id="t-del" class="ghost">Supprimer</button>' : ""}
+      <span id="t-msg" class="small muted">${t.integre ? (t.personnalise ? "Modifié" : "Fourni") : "Perso"}</span>
+    </div>
+    <details class="more" open><summary>Prompt complet envoyé à l'IA locale</summary><div id="t-preview"></div></details>`;
+  const parts = $("#t-parties");
+  (t.parties || []).forEach((p) => parts.appendChild(partRow(p)));
+  $("#t-addpart").onclick = () => { parts.appendChild(partRow()); tplChanged(); };
+  ["#t-nom", "#t-desc", "#t-contexte", "#t-roles", "#t-criteres", "#t-consignes", "#t-amorce", "#t-cq", "#t-cr", "#t-trame"].forEach((s) => $(s).oninput = tplChanged);
+  ["#t-docs", "#t-verbatim", "#t-moteur", "#t-lexique"].forEach((s) => $(s).onchange = tplChanged);
+  renderPreview(t.apercu);
+  $("#t-save").onclick = async () => {
+    try { await api(url, { method: "PUT", json: tplFromForm() }); log(`Modèle « ${$("#t-nom").value} » enregistré`); loadTemplates(t.id); }
+    catch (e) { $("#t-msg").textContent = "✖ " + e.message; }
+  };
+  $("#t-copy").onclick = async () => {
+    const nom = prompt("Nom du nouveau modèle :", `${t.nom} (copie)`); if (!nom) return;
+    const n = await api("/api/modeles", { method: "POST", json: { nom, copier_de: t.id } }); loadTemplates(n.id);
+  };
+  const reset = $("#t-reset"); if (reset) reset.onclick = async () => { if (confirm("Revenir à la version fournie avec Scribo ? Vos modifications seront perdues.")) { await api(url, { method: "DELETE" }); loadTemplates(t.id); } };
+  const del = $("#t-del"); if (del) del.onclick = async () => { if (confirm(`Supprimer le modèle « ${t.nom} » ?`)) { await api(url, { method: "DELETE" }); tplCur = null; loadTemplates(); } };
+  const def = $("#t-def"); if (def) def.onclick = async () => { await api(url + "/defaut", { method: "POST" }); loadTemplates(t.id); };
+}
+$("#tpl-import").onclick = () => $("#tpl-file").click();
+$("#tpl-file").onchange = async () => {
+  const f = $("#tpl-file").files[0]; if (!f) return;
+  const fd = new FormData(); fd.append("fichier", f);
+  try { const r = await api("/api/modeles/importer", { method: "POST", body: fd }); log(`Modèle « ${r.nom} » importé`); loadTemplates(r.id); }
+  catch (e) { logErr(e); }
+  finally { $("#tpl-file").value = ""; }
+};
+$("#tpl-new").onclick = async () => {
+  const nom = prompt("Nom du nouveau modèle :", "Entretien");
+  if (!nom) return;
+  try { const n = await api("/api/modeles", { method: "POST", json: { nom } }); loadTemplates(n.id); } catch (e) { logErr(e); }
+};
+
+// ------------------------------------------------------------------ préparation d'entretien (modèle « trame »)
+let prepTimer = null;
+function currentTemplate() { return TPL.modeles.find((t) => t.id === $("#sel-modele").value); }
+async function updatePrepCard() {
+  const t = currentTemplate();
+  const show = !!t && t.moteur === "trame";
+  $("#prep-card").classList.toggle("hidden", !show);
+  if (!show) return;
+  const d = await api("/api/preparation");
+  if (d && d.html && d.modele === t.id) {
+    $("#prep-doc").innerHTML = d.html; $("#prep-fiche").value = d.fiche || ""; $("#prep-nom").value = d.candidat || "";
+    $("#prep-state").textContent = `Brouillon enregistré (${(d.maj || "").replace("T", " ")}) — il sera utilisé au démarrage`;
+  } else {
+    const full = await api("/api/modeles/" + encodeURIComponent(t.id));
+    $("#prep-doc").innerHTML = full.trame_html || "";
+    $("#prep-state").textContent = "Pas encore préparé : collez la fiche puis « Préparer les questions »";
+  }
+}
+$("#sel-modele").onchange = () => updatePrepCard().catch(logErr);
+$("#prep-go").onclick = async () => {
+  const t = currentTemplate(); if (!t) return;
+  if (!$("#prep-fiche").value.trim() && !confirm("Aucune fiche collée : préparer des questions génériques ?")) return;
+  $("#prep-go").disabled = true; $("#prep-state").textContent = "L'IA prépare les questions… (environ 1 minute)";
+  try {
+    const r = await api("/api/preparation/generer", { method: "POST", json: { modele: t.id, fiche: $("#prep-fiche").value, candidat: $("#prep-nom").value } });
+    $("#prep-doc").innerHTML = r.html;
+    $("#prep-state").textContent = `✔ ${r.remplis}/${r.a_remplir} emplacements remplis${r.duree_s ? ` en ${Math.round(r.duree_s)} s` : ""} — relisez et retouchez si besoin`;
+  } catch (e) { $("#prep-state").textContent = "✖ " + e.message; }
+  finally { $("#prep-go").disabled = false; }
+};
+function savePrepSoon() {
+  clearTimeout(prepTimer);
+  prepTimer = setTimeout(async () => {
+    const t = currentTemplate(); if (!t) return;
+    try { await api("/api/preparation", { method: "PUT", json: { modele: t.id, fiche: $("#prep-fiche").value, candidat: $("#prep-nom").value, html: $("#prep-doc").innerHTML } });
+      $("#prep-state").textContent = "Retouches enregistrées"; } catch (e) { /* trame vide : rien à garder */ }
+  }, 1200);
+}
+$("#prep-doc").oninput = savePrepSoon; $("#prep-nom").oninput = savePrepSoon;
+$("#prep-copy").onclick = () => copyText($("#prep-doc").innerText, $("#prep-doc").innerHTML).then(() => log("Trame copiée : collez-la dans Google Docs (Ctrl+V)"));
+$("#prep-clear").onclick = async () => {
+  if (!confirm("Effacer la préparation en cours ?")) return;
+  await api("/api/preparation", { method: "DELETE" }); $("#prep-fiche").value = ""; $("#prep-nom").value = ""; updatePrepCard();
+};
+
+refreshTemplates().then(() => updatePrepCard()).catch((e) => log("Modèles : " + e.message, true));
+loadSources().catch(logErr);
 connectWS();
 poll();

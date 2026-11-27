@@ -60,22 +60,34 @@ RULES = """Règles impératives :
 - Une décision est un choix acté par le groupe ou un supérieur ; une tâche est une action confiée à quelqu'un.
 - Conserve les codes radio (10-13, Code 4…) et sigles (LSPD, EMS…) tels quels."""
 
-MAP_SYSTEM = ("Tu rédiges des comptes rendus de réunions de service du LSPD (jeu de rôle GTA RP, serveur Baylife).\n"
-              "On te donne UN MORCEAU d'une transcription horodatée avec le nom des intervenants.\n"
-              "Extrais les éléments demandés pour ce morceau uniquement.\n" + RULES)
+CONTEXTE = "Tu rédiges des comptes rendus de réunions."
 
-REDUCE_SYSTEM = ("Tu rédiges le compte rendu FINAL d'une réunion de service du LSPD (jeu de rôle GTA RP, serveur Baylife).\n"
-                 "On te donne les extractions de plusieurs morceaux successifs de la même réunion.\n"
-                 "Fusionne-les : un résumé global (8 à 15 phrases, structuré par sujets), décisions et tâches "
-                 "dédoublonnées, points à suivre, et pour CHAQUE intervenant une section consolidée avec une "
-                 "« synthese » de 2 à 4 phrases. Donne un titre court à la réunion.\n" + RULES)
+
+def _ctx(template) -> tuple[str, str]:
+    if template is None:
+        return CONTEXTE, RULES
+    ctx = template.contexte or CONTEXTE
+    if template.roles:
+        ctx += "\n" + template.roles
+    return ctx, (template.consignes or RULES)
+
+
+def map_system(template=None) -> str:
+    ctx, rules = _ctx(template)
+    return (ctx + "\nOn te donne UN MORCEAU d'une transcription horodatée avec le nom des intervenants.\n"
+            "Extrais les éléments demandés pour ce morceau uniquement.\n" + rules)
+
+
+def reduce_system(template=None) -> str:
+    ctx, rules = _ctx(template)
+    return (ctx + "\nTu rédiges le compte rendu FINAL. On te donne les extractions de plusieurs morceaux successifs "
+            "de la même réunion.\nFusionne-les : un résumé global (8 à 15 phrases, structuré par sujets), décisions et "
+            "tâches dédoublonnées, points à suivre, et pour CHAQUE intervenant une section consolidée avec une "
+            "« synthese » de 2 à 4 phrases. Donne un titre court à la réunion.\n" + rules)
 
 
 def format_transcript(segments: list[dict]) -> str:
-    lines = []
-    for s in segments:
-        lines.append(f"[{fmt_ts(s['start'])}] {s['speaker']} : {s['text']}")
-    return "\n".join(lines)
+    return "\n".join(f"[{fmt_ts(s['start'])}] {s['speaker']} : {s['text']}" for s in segments)
 
 
 def fmt_ts(t: float) -> str:
@@ -100,7 +112,7 @@ def split_segments(segments: list[dict], max_tokens: int) -> list[list[dict]]:
 
 
 def summarize(segments: list[dict], llm: OllamaClient, participants: list[dict], lexicon_hint: str = "",
-              chunk_tokens: int = 5000, progress=None) -> dict:
+              chunk_tokens: int = 5000, progress=None, template=None) -> dict:
     """Produit le compte rendu structuré (dict conforme à FINAL_SCHEMA)."""
     if not segments:
         return {"titre": "Réunion vide", "resume": "Aucune parole détectée.", "decisions": [], "taches": [],
@@ -112,7 +124,7 @@ def summarize(segments: list[dict], llm: OllamaClient, participants: list[dict],
     for i, ch in enumerate(chunks):
         user = (f"Participants identifiés :\n{part_txt}\n\n{lexicon_hint}\n\n"
                 f"MORCEAU {i + 1}/{len(chunks)} de la transcription :\n{format_transcript(ch)}")
-        partials.append(llm.chat_json(MAP_SYSTEM, user, ITEM_SCHEMA))
+        partials.append(llm.chat_json(map_system(template), user, ITEM_SCHEMA))
         log.info("Morceau %d/%d résumé (%s)", i + 1, len(chunks), llm.last_stats)
         if progress:
             progress((i + 1) / steps)
@@ -127,12 +139,12 @@ def summarize(segments: list[dict], llm: OllamaClient, participants: list[dict],
         avg = max(1, estimate_tokens(blob) // len(level))
         size = max(2, budget // avg)
         groups = [level[i:i + size] for i in range(0, len(level), size)]
-        level = [llm.chat_json(MAP_SYSTEM, "Fusionne ces extractions successives en une seule :\n" +
+        level = [llm.chat_json(map_system(template), "Fusionne ces extractions successives en une seule :\n" +
                                json.dumps(g, ensure_ascii=False), ITEM_SCHEMA) for g in groups]
 
     user = (f"Participants identifiés :\n{part_txt}\n\nEXTRACTIONS DES MORCEAUX (dans l'ordre) :\n"
             + json.dumps(level, ensure_ascii=False, indent=1))
-    final = llm.chat_json(REDUCE_SYSTEM, user, FINAL_SCHEMA)
+    final = llm.chat_json(reduce_system(template), user, FINAL_SCHEMA)
     if progress:
         progress(1.0)
     final["_morceaux"] = len(chunks)

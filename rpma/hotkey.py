@@ -41,6 +41,26 @@ def parse_hotkey(spec: str) -> tuple[int, int]:
     return mods, vk
 
 
+ALONE_OK = {f"f{i}" for i in range(13, 25)} | {"pause", "scrolllock"}
+
+
+def validate_hotkey(spec: str) -> str:
+    """Normalise un raccourci (« Ctrl + Alt + N » -> « ctrl+alt+n ») ou lève ValueError avec un message clair."""
+    parts = [p.strip().lower() for p in str(spec or "").replace(" ", "").split("+") if p.strip()]
+    if not parts:
+        raise ValueError("Raccourci vide")
+    mods = [p for p in parts if p in MODS]
+    keys = [p for p in parts if p not in MODS]
+    if len(keys) != 1:
+        raise ValueError(f"« {spec} » : il faut exactement une touche principale (ex. Ctrl+Alt+N)")
+    parse_hotkey("+".join(parts))  # touche inconnue -> ValueError
+    if not mods and keys[0] not in ALONE_OK:
+        raise ValueError(f"« {spec} » : ajoutez Ctrl, Alt, Maj ou Win, sinon la touche ne marcherait plus ailleurs")
+    order = ["ctrl", "alt", "shift", "win"]
+    norm_mods = sorted({"ctrl" if m == "control" else m for m in mods}, key=order.index)
+    return "+".join(norm_mods + keys)
+
+
 def beep(kind: str = "start") -> None:
     if sys.platform != "win32":
         return

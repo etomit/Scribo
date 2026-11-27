@@ -186,9 +186,9 @@ class Lexicon:
                 continue
             forms = [a.nom] + [p for p in a.nom.split() if len(p) >= 4]
             for f in forms:
-                if fold(f) in seen:
+                if (k := fold(f)) in seen:
                     continue
-                seen.add(fold(f))
+                seen.add(k)
                 out.append(Term(canonique=f, variantes=[], categorie="agent", priorite=8,
                                 definition=f"{a.grade} {a.service} matricule {a.matricule}".strip()))
         return out
@@ -197,10 +197,7 @@ class Lexicon:
         return self.terms + self.agent_terms()
 
     def me(self) -> Agent | None:
-        for a in self.agents:
-            if a.moi:
-                return a
-        return None
+        return next((a for a in self.agents if a.moi), None)
 
     def find_agent(self, ident: str) -> Agent | None:
         f = fold(str(ident))

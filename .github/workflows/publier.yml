@@ -1,0 +1,73 @@
+name: Publication de la version
+
+# Publie la version décrite par scribo_manifest.json quand il change sur main : fabrique sous Windows le zip
+# des mises à jour automatiques (exactement les fichiers du manifeste) et l'installateur (Inno Setup,
+# installer/scribo.iss), puis crée l'étiquette vX.Y.Z et la release. Ne fait rien si la release existe déjà.
+on:
+  push:
+    branches: [main]
+    paths: ['scribo_manifest.json']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publier:
+    runs-on: windows-latest
+    steps:
+      # octets identiques au dépôt (les empreintes du manifeste en dépendent)
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Version à publier
+        id: v
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=$(python -c "import json; print(json.load(open('scribo_manifest.json', encoding='utf-8'))['version'])")
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          if gh release view "v$v" >/dev/null 2>&1; then echo "existe=1" >> "$GITHUB_OUTPUT"; fi
+      - name: Contenu et zip (fichiers du manifeste, empreintes vérifiées)
+        if: steps.v.outputs.existe != '1'
+        shell: python
+        run: |
+          import hashlib, json, shutil, zipfile
+          from pathlib import Path
+          m = json.loads(Path("scribo_manifest.json").read_text(encoding="utf-8"))
+          v, src, dist = m["version"], Path("dist/src"), Path("dist")
+          for f, h in m["fichiers"].items():
+              assert hashlib.sha256(Path(f).read_bytes()).hexdigest() == h, f"empreinte différente : {f}"
+              (src / f).parent.mkdir(parents=True, exist_ok=True)
+              shutil.copy2(f, src / f)
+          shutil.copy2("scribo_manifest.json", src / "scribo_manifest.json")
+          with zipfile.ZipFile(dist / f"Scribo-v{v}.zip", "w", zipfile.ZIP_DEFLATED) as z:
+              for f in list(m["fichiers"]) + ["scribo_manifest.json"]:
+                  z.write(src / f, f)
+              for d in ("knowledge/docs", "reunions"):
+                  z.writestr(d + "/", "")
+                  (src / d).mkdir(parents=True, exist_ok=True)
+          print(f"Scribo-v{v}.zip : {len(m['fichiers'])} fichiers")
+      - name: Inno Setup
+        if: steps.v.outputs.existe != '1'
+        run: choco install innosetup -y --no-progress
+      - name: Installateur
+        if: steps.v.outputs.existe != '1'
+        shell: pwsh
+        run: |
+          $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
+          if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          & $iscc /Qp "/DAppVersion=${{ steps.v.outputs.version }}" "/DSrcDir=$PWD\dist\src" "/DOutDir=$PWD\dist" installer\scribo.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Étiquette et release
+        if: steps.v.outputs.existe != '1'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=${{ steps.v.outputs.version }}
+          gh release create "v$v" --target "$GITHUB_SHA" --title "Scribo $v" --notes-file .github/notes-version.md \
+            "dist/Scribo-Setup-v$v.exe" "dist/Scribo-v$v.zip"

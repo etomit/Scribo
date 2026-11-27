@@ -17,10 +17,7 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 
-try:
-    import soxr
-except Exception:  # pragma: no cover
-    soxr = None
+from .track import Resampler
 
 log = logging.getLogger(__name__)
 
@@ -88,15 +85,9 @@ def make_mp3(meeting_dir: Path, force: bool = False) -> Path | None:
                 except StopIteration:
                     done.add(p)
                     continue
-                if rate != OUT_RATE:
-                    if soxr is not None:
-                        if p not in rs:
-                            rs[p] = soxr.ResampleStream(rate, OUT_RATE, 1, dtype="float32", quality="HQ")
-                        mono = rs[p].resample_chunk(mono)
-                    else:
-                        idx = np.linspace(0, len(mono) - 1, int(len(mono) * OUT_RATE / rate))
-                        mono = np.interp(idx, np.arange(len(mono)), mono).astype(np.float32)
-                pending[p] = np.concatenate([pending[p], mono * gains[p]])
+                if p not in rs:
+                    rs[p] = Resampler(rate, OUT_RATE)
+                pending[p] = np.concatenate([pending[p], rs[p].process(mono) * gains[p]])
             # on écrit ce que toutes les pistes encore actives ont en commun
             active = [p for p in tracks if p not in done or len(pending[p])]
             if not active:

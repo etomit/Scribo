@@ -9,6 +9,8 @@ general:
   dossier_donnees: data
   # Nom affiché pour la piste micro si aucun agent n'a « moi: true » dans agents.yaml
   nom_moi: Moi
+  # Modèle de compte rendu proposé par défaut (onglet « Modèles » de l'interface)
+  modele_defaut: recap_sergents
 
 # -----------------------------------------------------------------------------
 audio:
@@ -40,27 +42,12 @@ audio:
 
 # -----------------------------------------------------------------------------
 asr:
-  # Direct (si live.activer). Mesuré (docs/BENCHMARKS.md) : large-v3 WER 7,0 %, large-v3-turbo 9,1 %
-  modele_live: large-v3
-  # Passe finale, à l'arrêt
+  # Transcription à l'arrêt de la réunion. Mesuré (docs/BENCHMARKS.md) : large-v3 WER 7,0 %, large-v3-turbo 9,1 %
   modele_final: large-v3
   device: cuda
   # float16 ; int8_float16 n'économise pas de VRAM avec large-v3 (mesuré)
   compute_type: float16
   langue: fr
-  live:
-    # false : enregistrement seul, transcription à l'arrêt. Le direct (true), mesuré en jeu : GPU 71 %,
-    # retard jusqu'à 24 s, fragments faux.
-    activer: false
-    # Durée max d'un fragment avant découpe forcée (s)
-    fenetre_max_s: 8.0
-    # Silence qui clôt un fragment (s) : plus court = plus réactif, plus long = phrases plus complètes
-    silence_fin_s: 0.6
-    # Affichage provisoire pendant qu'on parle (s) ; 0 pour désactiver
-    partiel_intervalle_s: 2.0
-    beam_size: 1
-    # Identification vocale en direct des intervenants de la piste application
-    identifier_locuteurs: true
   final:
     beam_size: 5
     # Transcription par lots (BatchedInferencePipeline) : beaucoup plus rapide sur GPU
@@ -124,11 +111,12 @@ llm:
   modele: gemma4:12b
   # Fenêtre de contexte demandée à Ollama (jetons)
   contexte: 16384
+  # Contexte élargi pour un entretien d'1 h lu d'un seul tenant (modèle « trame ») ; 0 = découpage en morceaux.
+  # Si la VRAM sature (LLM très lent), revenez à 0.
+  contexte_long: 32768
   temperature: 0.2
   # Coupe une réponse partie en boucle (une réponse normale : ~1 500 jetons), puis nouvel essai
   max_jetons_sortie: 4096
-  # true : compte rendu détaillé en plus du récap (2× plus de temps LLM)
-  compte_rendu_detaille: false
   # Taille des morceaux de transcription pour le résumé hiérarchique (jetons estimés)
   taille_morceau: 5000
   # Libère Whisper / pyannote de la VRAM avant d'appeler le LLM

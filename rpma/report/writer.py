@@ -6,6 +6,9 @@ import json
 from datetime import datetime
 from pathlib import Path
 
+from rapidfuzz import fuzz, process
+
+from ..llm.recap import render_discord
 from ..llm.summarizer import fmt_ts
 
 CONSENT = ("> ⚠️ **Rappel** : cet enregistrement n'est légitime que si tous les participants ont été prévenus "
@@ -20,7 +23,7 @@ def _md_escape(s: str) -> str:
 def write_transcript(meeting_dir: Path, segments: list[dict], meta: dict) -> tuple[Path, Path]:
     md = [f"# Transcription — {meta.get('titre_date', '')}", "", CONSENT, ""]
     for s in segments:
-        flag = " _(?)_" if s.get("speaker_method") in ("inconnu",) else ""
+        flag = " _(?)_" if s.get("speaker_method") == "inconnu" else ""
         md.append(f"**[{fmt_ts(s['start'])}] {s['speaker']}**{flag} : {s['text']}  ")
     p_md = meeting_dir / "transcription.md"
     p_md.write_text("\n".join(md) + "\n", encoding="utf-8")
@@ -38,9 +41,9 @@ def write_report(meeting_dir: Path, report: dict, segments: list[dict], particip
           f"**Source application** : {meta.get('source_application', '—')}", ""]
     L += [CONSENT, ""]
 
-    if report.get("recap"):
-        from ..llm.recap import render_discord
-
+    if report.get("sortie"):
+        L += [f"## {report['sortie']['nom']}", "", report["sortie"]["texte"].strip(), ""]
+    elif report.get("recap"):
         L += ["## Récap", "", render_discord(report["recap"]).strip(), ""]
 
     L += ["## Participants", "", "| Intervenant | Grade | Temps de parole | Interventions | Identification |",
@@ -53,8 +56,7 @@ def write_report(meeting_dir: Path, report: dict, segments: list[dict], particip
                  f"{p.get('nb_interventions', 0)} | {ident} |")
     L.append("")
 
-    detailed = report.get("detaille", True)   # anciens comptes rendus : détaillés
-    if detailed:
+    if report.get("detaille", True):   # anciens comptes rendus : détaillés
         _detailed_sections(L, report, participants, mentions)
 
     if report.get("incertitudes"):
@@ -92,7 +94,7 @@ def write_report(meeting_dir: Path, report: dict, segments: list[dict], particip
 
 
 def _detailed_sections(L: list[str], report: dict, participants: list[dict], mentions: dict) -> None:
-    """Compte rendu détaillé (llm.compte_rendu_detaille: true) : résumé, décisions, tâches, par agent."""
+    """Compte rendu détaillé (moteur « compte_rendu ») : résumé, décisions, tâches, par agent."""
     L += ["## Résumé", "", report.get("resume", "").strip() or "_Non disponible._", ""]
 
     L += ["## Décisions", ""]
@@ -147,8 +149,6 @@ def _detailed_sections(L: list[str], report: dict, participants: list[dict], men
 
 
 def _fuzzy_get(d: dict, label: str):
-    from rapidfuzz import fuzz, process
-
     if not d:
         return None
     best = process.extractOne(label, list(d), scorer=fuzz.WRatio, score_cutoff=85)

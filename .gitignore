@@ -13,6 +13,8 @@ install.log
 reunions/*
 !reunions/.gitkeep
 knowledge/voix/
+# modèles de compte rendu personnels (jamais livrés dans une version publique)
+knowledge/modeles/
 knowledge/*.bak
 
 # Jeu de test régénérable (audio lourd) et résultats

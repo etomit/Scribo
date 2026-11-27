@@ -34,7 +34,8 @@
   **Discord** ou **Google Docs**.
 - 🧩 **Modèles personnalisables** : décidez de ce que l'IA écrit (récap court, compte rendu détaillé, document
   à trous…), et partagez vos modèles avec vos amis (Exporter / Importer).
-- ⌨ **Raccourcis clavier** pour démarrer, mettre en pause ou arrêter sans quitter votre jeu ou votre logiciel.
+- ⌨ **Raccourcis clavier** (modifiables) pour démarrer, mettre en pause ou arrêter sans quitter votre jeu ou votre
+  logiciel.
 - 🌗 Thème clair, sombre ou comme Windows. Mises à jour automatiques.
 
 <p align="center">

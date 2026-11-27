@@ -39,9 +39,7 @@ class Embedder:
         if self._m is None:
             from sentence_transformers import SentenceTransformer
 
-            dev = self.device
-            if dev == "auto":
-                dev = "cpu"
+            dev = "cpu" if self.device == "auto" else self.device
             if dev.startswith("cuda"):
                 try:
                     import torch
@@ -50,9 +48,7 @@ class Embedder:
                         dev = "cpu"
                 except Exception:
                     dev = "cpu"
-            kwargs = {}
-            if dev.startswith("cuda"):
-                kwargs["model_kwargs"] = {"torch_dtype": "float16"}
+            kwargs = {"model_kwargs": {"torch_dtype": "float16"}} if dev.startswith("cuda") else {}
             try:
                 self._m = SentenceTransformer(self.model_name, device=dev, **kwargs)
             except TypeError:
@@ -98,16 +94,11 @@ class DocIndex:
                     digest = hashlib.sha1(p.read_bytes()).hexdigest()
                     out[str(p.relative_to(self.kdir)).replace("\\", "/")] = (digest, [])
         if lexicon is not None:
-            lines = []
-            for t in lexicon.terms:
-                if t.definition:
-                    lines.append(f"{t.canonique} ({t.categorie}) : {t.definition}")
-            for c in lexicon.codes:
-                lines.append(f"Code radio {c.code} : {c.signification}")
-            for a in lexicon.agents:
-                lines.append(f"Agent {a.nom}, matricule {a.matricule}, {a.grade} {a.service} {a.unite}".strip())
-            blob = "\n".join(lines)
-            out["lexique.yaml"] = (hashlib.sha1(blob.encode()).hexdigest(), ["\n".join(lines[i:i + 8]) for i in range(0, len(lines), 8)])
+            lines = [f"{t.canonique} ({t.categorie}) : {t.definition}" for t in lexicon.terms if t.definition]
+            lines += [f"Code radio {c.code} : {c.signification}" for c in lexicon.codes]
+            lines += [f"Agent {a.nom}, matricule {a.matricule}, {a.grade} {a.service} {a.unite}".strip()
+                      for a in lexicon.agents]
+            out["lexique.yaml"] = (hashlib.sha1("\n".join(lines).encode()).hexdigest(), ["\n".join(lines[i:i + 8]) for i in range(0, len(lines), 8)])
         return out
 
     def _manifest(self) -> dict:

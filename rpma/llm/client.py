@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import threading
 import time
 
 import httpx
@@ -26,10 +27,8 @@ class OllamaClient:
         self.temperature = temperature
         self.keep_alive = keep_alive
         self.timeout = timeout
-        # Plafond de sortie : sans lui, un modèle qui part en boucle (répétition sans fin dans le JSON)
-        # génère jusqu'au délai d'expiration. Constaté sur la machine cible le 26/11/2026 : 37 000
-        # caractères de JSON invalide en 7 min 30 pour le résumé d'une réunion de 8 min (sortie normale :
-        # ~1 400 jetons en 27 s). Avec 4096 jetons, une boucle coûte au pire ~75 s puis on réessaie.
+        # Plafond de sortie : sans lui, un modèle qui part en boucle (JSON répété sans fin) génère jusqu'au
+        # délai d'expiration (constaté : 7 min 30 au lieu de 27 s). Avec 4096 jetons, une boucle coûte ~75 s.
         self.max_output_tokens = max_output_tokens
         self._think_supported: bool | None = None
         self.last_stats: dict = {}
@@ -55,6 +54,10 @@ class OllamaClient:
             httpx.post(f"{self.host}/api/generate", json={"model": model or self.model, "keep_alive": 0}, timeout=30)
         except Exception:
             pass
+
+    def unload_async(self) -> None:
+        """unload() en arrière-plan : rend la VRAM au jeu sans retarder l'appelant."""
+        threading.Thread(target=self.unload, name="llm-unload", daemon=True).start()
 
     # ------------------------------------------------------------------ appels
     def chat(self, system: str, user: str, schema: dict | None = None, temperature: float | None = None,

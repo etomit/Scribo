@@ -17,7 +17,6 @@ def _term_regex(canonical: str) -> re.Pattern:
 
 def build_glossary(segments: list[dict], lex: Lexicon) -> tuple[list[dict], dict[str, list[str]]]:
     """Retourne (glossaire trié, {intervenant: [codes/procédures cités]})."""
-    code_meaning = {c.code: c.signification for c in lex.codes}
     term_rx = [(t, _term_regex(t.canonique)) for t in lex.terms
                if t.categorie in ("service", "unite", "procedure", "canal", "grade", "poste", "lieu", "terme")]
     counts: Counter = Counter()
@@ -33,16 +32,12 @@ def build_glossary(segments: list[dict], lex: Lexicon) -> tuple[list[dict], dict
                 counts[t.canonique] += n
                 if t.categorie in ("procedure", "unite", "canal"):
                     per_speaker[spk][t.canonique] += n
-    defs = {t.canonique: (t.definition, t.categorie) for t in lex.terms}
+    defs = {t.canonique: (t.definition or "—", t.categorie) for t in lex.terms}
+    defs.update({c.code: (c.signification or "—", "code radio") for c in lex.codes})   # un code prime sur un terme
     glossary = []
     for term, n in counts.items():
-        if term in code_meaning:
-            glossary.append({"terme": term, "definition": code_meaning[term] or "—", "categorie": "code radio", "occurrences": n})
-        elif term in defs:
-            d, cat = defs[term]
-            glossary.append({"terme": term, "definition": d or "—", "categorie": cat, "occurrences": n})
-        else:
-            glossary.append({"terme": term, "definition": "(hors lexique)", "categorie": "code radio", "occurrences": n})
+        d, cat = defs.get(term, ("(hors lexique)", "code radio"))
+        glossary.append({"terme": term, "definition": d, "categorie": cat, "occurrences": n})
     glossary.sort(key=lambda g: (g["categorie"] != "code radio", _code_sort_key(g["terme"])))
     mentions = {spk: [f"{k} ×{v}" if v > 1 else k for k, v in c.most_common()] for spk, c in per_speaker.items()}
     return glossary, mentions

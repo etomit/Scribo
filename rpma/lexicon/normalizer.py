@@ -111,6 +111,13 @@ class Normalizer:
         self._acr_dot_rx = re.compile(r"(?<![\w.])(" + "|".join(map(re.escape, acr)) + r")\.(?=\s+[a-zàâçéèêëîïôûùüÿ0-9])") \
             if acr else None
 
+        # grades à niveaux (passe grade-matricule)
+        self._levels = _grade_levels(terms)
+        names = "|".join(sorted(map(re.escape, self._levels), key=len, reverse=True))
+        self._grade_rx = re.compile(
+            rf"(?<![\w])({names})\s*(?:(?P<glued>\d{{3,4}})|(?P<lvl>[1-3]|I{{1,3}})\s*-\s*(?P<mat>\d{{1,3}}))(?![\w-])",
+            re.IGNORECASE) if self._levels else None
+
         # 4. candidats flous
         self._fuzzy_choices: dict[int, list[tuple[str, str, Term]]] = {}
         for t in terms:
@@ -166,16 +173,7 @@ class Normalizer:
 
         return self._explicit_rx.sub(repl, text)
 
-    # Grades à niveaux (Officier I-III, Sergent I-III, Lieutenant I-II) : niveau max par grade
     _ROMAN = {1: "I", 2: "II", 3: "III"}
-
-    def _grade_levels(self) -> dict[str, int]:
-        levels: dict[str, int] = {}
-        for t in self.lex.all_terms():
-            m = re.fullmatch(r"([A-Za-zÀ-ÿ\-]+) (I{1,3})", t.canonique)
-            if t.categorie == "grade" and m:
-                levels[m.group(1)] = max(levels.get(m.group(1), 0), len(m.group(2)))
-        return levels
 
     def _pass_grade_matricule(self, text: str, changes: list[Change]) -> str:
         """« Sergent263 » -> « Sergent II, 63 » ; « officier 1-59 » -> « Officier I, 59 ».
@@ -185,15 +183,10 @@ class Normalizer:
         connu, le matricule restant ne commence pas par 0 (« Sergent 208 » reste tel quel), et le niveau
         existe pour ce grade (Lieutenant III n'existe pas).
         """
-        levels = getattr(self, "_levels", None)
-        if levels is None:
-            levels = self._levels = self._grade_levels()
-        if not levels:
+        if self._grade_rx is None:
             return text
+        levels = self._levels
         known = {str(a.matricule) for a in self.lex.agents}
-        names = "|".join(sorted(map(re.escape, levels), key=len, reverse=True))
-        rx = re.compile(rf"(?<![\w])({names})\s*(?:(?P<glued>\d{{3,4}})|(?P<lvl>[1-3]|I{{1,3}})\s*-\s*(?P<mat>\d{{1,3}}))(?![\w-])",
-                        re.IGNORECASE)
 
         def repl(m: re.Match) -> str:
             grade = next(g for g in levels if g.lower() == m.group(1).lower())
@@ -211,7 +204,7 @@ class Normalizer:
             changes.append(Change("grade-matricule", m.group(0), out, m.start()))
             return out
 
-        return rx.sub(repl, text)
+        return self._grade_rx.sub(repl, text)
 
     def _pass_codes(self, text: str, changes: list[Change]) -> str:
         matches = find_codes(text, self.lex, self._place_words)
@@ -229,19 +222,15 @@ class Normalizer:
         replacements: list[tuple[int, int, str, str]] = []
         p = 0
         while p < len(words):
-            done = False
             # fenêtres de 6 mots à 1 mot, la plus longue d'abord
             for L in range(min(6, len(words) - p), 0, -1):
                 idx = words[p:p + L]
-                # les mots doivent se suivre, séparés seulement par espaces/tirets/points
-                if any(toks[k].kind not in ("sep",) for k in range(idx[0] + 1, idx[-1]) if k not in idx):
+                if not _contiguous(toks, idx):
                     continue
                 seg_text = text[toks[idx[0]].start:toks[idx[-1]].end]
                 if L == 1:
                     w = toks[idx[0]].folded
-                    if len(w) < 4:
-                        continue
-                    if self._is_common(w):
+                    if len(w) < 4 or self._is_common(w):
                         continue
                     options = decode_glued(w)
                 else:
@@ -257,9 +246,8 @@ class Normalizer:
                 if seg_text != canonical:
                     replacements.append((toks[idx[0]].start, toks[idx[-1]].end, canonical, seg_text))
                 p += L
-                done = True
                 break
-            if not done:
+            else:
                 p += 1
         for s, e, canonical, before in reversed(replacements):
             changes.append(Change("sigle-epele", before, canonical, s))
@@ -278,9 +266,7 @@ class Normalizer:
             folded_choices = [c[0] for c in choices]
             for p in range(0, len(words) - n + 1):
                 idx = words[p:p + n]
-                if any(i in taken for i in idx):
-                    continue
-                if any(toks[k].kind not in ("sep",) for k in range(idx[0] + 1, idx[-1]) if k not in idx):
+                if any(i in taken for i in idx) or not _contiguous(toks, idx):
                     continue
                 window = " ".join(toks[k].folded for k in idx)
                 if len(window.replace(" ", "")) < 4:
@@ -330,6 +316,21 @@ class Normalizer:
             return _zipf(folded_word, "fr") >= self.common_word_zipf
         except Exception:
             return False
+
+
+def _grade_levels(terms: list[Term]) -> dict[str, int]:
+    """Grades à niveaux (Officier I-III, Sergent I-III, Lieutenant I-II) : niveau max par grade."""
+    levels: dict[str, int] = {}
+    for t in terms:
+        m = re.fullmatch(r"([A-Za-zÀ-ÿ\-]+) (I{1,3})", t.canonique)
+        if t.categorie == "grade" and m:
+            levels[m.group(1)] = max(levels.get(m.group(1), 0), len(m.group(2)))
+    return levels
+
+
+def _contiguous(toks: list, idx: list[int]) -> bool:
+    """Mots idx[0]..idx[-1] (indices de mots consécutifs) séparés seulement par espaces/tirets/points/slash."""
+    return all(toks[k].kind in ("word", "sep") for k in range(idx[0] + 1, idx[-1]))
 
 
 def _match_key(s: str) -> str:

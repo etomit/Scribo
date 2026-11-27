@@ -55,7 +55,7 @@ class CodeMatch:
 def _connected(toks: list[Token], i: int, j: int) -> bool:
     """Vrai si les tokens i et j ne sont séparés que par des espaces/tirets/points/slash."""
     for k in range(i + 1, j):
-        if toks[k].kind not in ("sep",):
+        if toks[k].kind != "sep":
             return False
     return True
 
@@ -82,7 +82,8 @@ def find_codes(text: str, lex: Lexicon, place_words: set[str] | None = None) -> 
     cmap = lex.code_map()
     if not cmap:
         return []
-    merged = _merged_codes(text, cmap.get("10", {}))
+    tens = cmap.get("10", {})
+    merged = _merged_codes(text, tens)
     toks = tokenize(text)
     widx = _word_indices(toks)
     folded = [toks[i].folded for i in widx]
@@ -103,7 +104,6 @@ def find_codes(text: str, lex: Lexicon, place_words: set[str] | None = None) -> 
         p += 1
 
     # Second passage : 17/18/19 (ou « dix-sept »…) en contexte radio -> 10-7/8/9
-    tens = cmap.get("10", {})
     code_positions = [m.start for m in matches]
     for p, i in enumerate(widx):
         if any(m.start <= toks[i].start < m.end for m in matches):
@@ -129,8 +129,7 @@ def find_codes(text: str, lex: Lexicon, place_words: set[str] | None = None) -> 
         at_start = p == 0 or _sentence_start(text, t.start)
         next_is_place = bool(place_words) and nxt in place_words
         if prev in RADIO_TRIGGERS or near_code or (next_is_place and at_start):
-            c = tens[value]
-            matches.append(CodeMatch(t.start, span_end, c.code, text[t.start:span_end], "code10-ambigu"))
+            matches.append(CodeMatch(t.start, span_end, tens[value].code, text[t.start:span_end], "code10-ambigu"))
 
     for mm in merged:
         if not any(m.start < mm.end and mm.start < m.end for m in matches):
@@ -144,10 +143,11 @@ def _sentence_start(text: str, pos: int) -> bool:
     return not before or before[-1] in ".!?:,;"
 
 
+_LITERAL_CODE_RX = re.compile(r"\b1[01]-\d{1,3}\b")
+
+
 def _near_literal_code(text: str, start: int, end: int) -> bool:
-    import re
-    window = text[max(0, start - 20): end + 20]
-    return bool(re.search(r"\b1[01]-\d{1,3}\b", window))
+    return bool(_LITERAL_CODE_RX.search(text[max(0, start - 20): end + 20]))
 
 
 def _parse_code_after(toks, widx, folded, p, fam, cmap) -> CodeMatch | None:
@@ -158,11 +158,9 @@ def _parse_code_after(toks, widx, folded, p, fam, cmap) -> CodeMatch | None:
     nt = toks[widx[q]]
     value = None
     consumed = 0
-    numeric = False
-    if nt.kind == "num":
-        value = int(nt.text)
-        consumed = 1
-        numeric = True
+    numeric = nt.kind == "num"
+    if numeric:
+        value, consumed = int(nt.text), 1
     else:
         # nombre français en lettres (jusqu'à 4 mots reliés)
         words = []
@@ -181,8 +179,7 @@ def _parse_code_after(toks, widx, folded, p, fam, cmap) -> CodeMatch | None:
         if parsed:
             value, consumed = parsed
         elif folded[q] in EN_NUMBERS:
-            value = EN_NUMBERS[folded[q]]
-            consumed = 1
+            value, consumed = EN_NUMBERS[folded[q]], 1
             # « ten twenty » / « ten thirty three »
             if q + 1 < len(widx) and folded[q + 1] in EN_NUMBERS and EN_NUMBERS[folded[q + 1]] < 10 \
                     and value >= 20 and _connected(toks, widx[q], widx[q + 1]):

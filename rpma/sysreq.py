@@ -88,41 +88,30 @@ def detect(path: Path | str = ".") -> dict:
 def evaluate(info: dict) -> dict:
     """Niveau : « recommandee », « minimum », « insuffisante » ou « incompatible », + problèmes détaillés."""
     problems: list[dict] = []
-    blocking = False
     if info.get("windows_build") is not None and info["windows_build"] < MIN_WINDOWS_BUILD:
         problems.append({"critere": "windows", "niveau": "incompatible",
                          "message": f"Windows trop ancien (build {info['windows_build']}, il faut Windows 10 2004 ou plus) : "
                                     "la capture du son du jeu est impossible"})
-        blocking = True
     if not info.get("nvidia"):
         problems.append({"critere": "gpu", "niveau": "incompatible",
                          "message": "Aucune carte graphique NVIDIA détectée : la transcription et le récap ne peuvent pas "
                                     "fonctionner (ou de façon extrêmement lente)"})
-        blocking = True
     elif info.get("cuda") is not None and info["cuda"] < MIN_CUDA:
         problems.append({"critere": "pilote", "niveau": "insuffisante",
                          "message": f"Pilote NVIDIA trop ancien (CUDA {info['cuda']}) : installez le dernier pilote"})
-    below_min = below_reco = False
     for key, label, mn, rc, unit in REQUIREMENTS:
         val = info.get(key)
         if val is None or (key == "vram_go" and not info.get("nvidia")):
             continue
         if val < mn * TOLERANCE:
-            below_min = True
             problems.append({"critere": key, "niveau": "insuffisante",
                              "message": f"{label} : {val} {unit} (minimum {mn}) — {CONSEQUENCES[key]}"})
         elif val < rc * TOLERANCE:
-            below_reco = True
             problems.append({"critere": key, "niveau": "minimum",
                              "message": f"{label} : {val} {unit} (recommandé {rc}) — {CONSEQUENCES[key]}"})
-    if blocking:
-        level = "incompatible"
-    elif below_min or any(p["niveau"] == "insuffisante" for p in problems):
-        level = "insuffisante"
-    elif below_reco:
-        level = "minimum"
-    else:
-        level = "recommandee"
+    # niveau du problème le plus grave
+    found = {p["niveau"] for p in problems}
+    level = next((n for n in ("incompatible", "insuffisante", "minimum") if n in found), "recommandee")
     summary = {
         "recommandee": "Configuration recommandée.",
         "minimum": "Configuration minimum : le traitement sera plus long.",

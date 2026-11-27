@@ -15,9 +15,8 @@ import numpy as np
 
 log = logging.getLogger(__name__)
 
-HEADER = struct.Struct("<4sIQII")  # magic, frames, qpc100ns, flags, reserved
+HEADER = struct.Struct("<4sIQII")  # magic, frames, qpc100ns, flags (WASAPI : 2 = silence), reserved
 MAGIC = b"RPMA"
-FLAG_SILENT = 0x2
 
 
 def find_helper(native_dir: Path) -> Path:
@@ -88,9 +87,7 @@ class ProcessCapture:
         self.packets = 0
 
     def start(self, timeout: float = 5.0) -> None:
-        flags = 0
-        if sys.platform == "win32":
-            flags = subprocess.CREATE_NO_WINDOW
+        flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
         self.proc = subprocess.Popen(
             [str(self.helper), "--pid", str(self.pid), "--rate", str(self.rate), "--channels", str(self.channels)],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -108,7 +105,6 @@ class ProcessCapture:
 
     def _read_audio(self) -> None:
         assert self.proc and self.proc.stdout
-        out = self.proc.stdout
 
         def on_packet(pcm: np.ndarray, t: float, flags: int) -> None:
             self.packets += 1
@@ -116,7 +112,7 @@ class ProcessCapture:
                 self.on_audio(pcm, t)
 
         try:
-            parse_stream(out.read, self.channels, on_packet, self._stop)
+            parse_stream(self.proc.stdout.read, self.channels, on_packet, self._stop)
         except Exception as e:  # pragma: no cover
             log.exception("lecture proccap : %s", e)
 
@@ -175,7 +171,7 @@ class ResilientProcessCapture:
         self.label = ""
 
     def start(self) -> None:
-        self._try_connect(raise_on_error=False)
+        self._try_connect()
         self._thread = threading.Thread(target=self._watch, name="proccap-watch", daemon=True)
         self._thread.start()
 
@@ -183,7 +179,7 @@ class ResilientProcessCapture:
         if self.on_status:
             self.on_status(evt)
 
-    def _try_connect(self, raise_on_error: bool) -> None:
+    def _try_connect(self) -> None:
         pid, label = self.resolve()
         self.label = label
         if pid is None:
@@ -194,8 +190,6 @@ class ResilientProcessCapture:
             cap.start()
         except Exception as e:
             self._status({"event": "error", "message": str(e)})
-            if raise_on_error:
-                raise
             return
         self._cap, self.current_pid = cap, pid
         self._status({"event": "connected", "pid": pid, "message": f"Capture de {label} (PID {pid})"})
@@ -210,7 +204,7 @@ class ResilientProcessCapture:
                 if self._cap is not None:
                     self._cap.stop()
                     self._cap = None
-                self._try_connect(raise_on_error=False)
+                self._try_connect()
             elif pid is None and self._cap is not None and not self._cap.alive:
                 self._cap = None
                 self.current_pid = None

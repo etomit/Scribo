@@ -15,6 +15,8 @@ from pathlib import Path
 import psutil
 
 log = logging.getLogger(__name__)
+MEASURES = ["cpu_systeme_pct", "cpu_outil_pct", "ram_outil_mo", "gpu_util_pct", "vram_totale_mo", "vram_outil_mo",
+            "cpu_jeu_pct"]
 
 
 class PerfMonitor:
@@ -34,10 +36,10 @@ class PerfMonitor:
             import pynvml
 
             pynvml.nvmlInit()
-            self._nvml = pynvml
             self._handle = pynvml.nvmlDeviceGetHandleByIndex(0)
+            self._nvml = pynvml
         except Exception:
-            self._nvml = None
+            pass
 
     def start(self) -> None:
         self._thread.start()
@@ -83,9 +85,7 @@ class PerfMonitor:
         if self.out_csv:
             self.out_csv.parent.mkdir(parents=True, exist_ok=True)
             fh = open(self.out_csv, "w", newline="", encoding="utf-8")
-            writer = csv.DictWriter(fh, fieldnames=["t", "cpu_systeme_pct", "cpu_outil_pct", "ram_outil_mo",
-                                                    "gpu_util_pct", "vram_totale_mo", "vram_outil_mo",
-                                                    "cpu_jeu_pct"])
+            writer = csv.DictWriter(fh, fieldnames=["t"] + MEASURES)
             writer.writeheader()
         t0 = time.monotonic()
         try:
@@ -140,8 +140,7 @@ class PerfMonitor:
 
     def summary(self) -> dict:
         out = {}
-        keys = ["cpu_systeme_pct", "cpu_outil_pct", "ram_outil_mo", "gpu_util_pct", "vram_totale_mo", "vram_outil_mo", "cpu_jeu_pct"]
-        for k in keys:
+        for k in MEASURES:
             vals = [float(s[k]) for s in self.samples if s.get(k) not in ("", None)]
             if vals:
                 out[k] = {"moyenne": round(sum(vals) / len(vals), 1), "max": round(max(vals), 1)}

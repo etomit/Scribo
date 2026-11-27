@@ -170,7 +170,8 @@ def main() -> int:
 
     # pythonw : sys.stdout / sys.stderr valent None ; certaines bibliothèques (barres de
     # progression…) planteraient en écrivant dessus -> fichier console.log (vidé à chaque lancement)
-    data = project_root() / "data"
+    root = project_root()
+    data = root / "data"
     data.mkdir(parents=True, exist_ok=True)
     if sys.stdout is None or sys.stderr is None:
         fh = open(data / "console.log", "w", encoding="utf-8", buffering=1)
@@ -181,7 +182,6 @@ def main() -> int:
     if maj.get("actives", True):
         from . import updater
 
-        root = project_root()
         if not updater.is_dev_checkout(root):
             rel = updater.check(maj.get("depot", updater.DEFAULT_REPO))
             if rel and _update_with_splash(root, rel):

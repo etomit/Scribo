@@ -14,6 +14,7 @@ import threading
 
 import numpy as np
 
+from ..asr.engine import free_cuda_cache
 from ..env import project_root
 
 log = logging.getLogger(__name__)
@@ -83,22 +84,15 @@ class SpeakerEmbedder:
 
     def unload(self) -> None:
         self._model = None
-        try:
-            import torch
-
-            if torch.cuda.is_available():
-                torch.cuda.empty_cache()
-        except Exception:
-            pass
+        free_cuda_cache()
 
     def _embed_one(self, audio: np.ndarray) -> np.ndarray:
         import torch
 
+        wav = torch.from_numpy(audio).float().unsqueeze(0)
         if self.backend == "pyannote":
-            wav = torch.from_numpy(audio).float().unsqueeze(0)
             emb = self._model({"waveform": wav, "sample_rate": RATE})
             return np.asarray(emb, dtype=np.float32).reshape(-1)
-        wav = torch.from_numpy(audio).float().unsqueeze(0)
         with torch.no_grad():
             emb = self._model.encode_batch(wav)
         return emb.squeeze().detach().cpu().numpy().astype(np.float32)

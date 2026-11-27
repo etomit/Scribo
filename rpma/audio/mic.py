@@ -71,7 +71,6 @@ class MicCapture:
         self.channels = 1
         self.blocksize = int(self.rate * blocksize_ms / 1000)
         self._stream = None
-        self._offset: float | None = None  # perf_counter - temps PortAudio
 
     def start(self) -> None:
         import sounddevice as sd

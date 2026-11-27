@@ -25,7 +25,7 @@ from . import env
 
 env.setup()
 
-from .config import Config  # noqa: E402
+from .config import Config, write_config_values  # noqa: E402
 
 
 def _services(cfg):
@@ -138,11 +138,11 @@ def cmd_diagnostic(args, cfg):
 
             from .asr.engine import WhisperEngine
 
-            # Le modèle du direct est téléchargé par l'installation (« tiny » ne l'est pas,
-            # et le diagnostic tourne hors ligne).
-            eng = WhisperEngine(cfg.asr.modele_live, cfg.asr.device, cfg.asr.compute_type).load()
-            eng.transcribe_chunk(np.zeros(16000, np.float32))
-            line("ok", "Test Whisper sur GPU", f"{cfg.asr.modele_live} {eng.device}/{eng.compute_type}")
+            # vraie inférence (sans VAD) : c'est là que les DLL cuBLAS / cuDNN sont chargées
+            eng = WhisperEngine(cfg.asr.modele_final, cfg.asr.device, cfg.asr.compute_type).load()
+            segs, _ = eng._model.transcribe(np.zeros(16000, np.float32), language="fr", beam_size=1)
+            list(segs)
+            line("ok", "Test Whisper sur GPU", f"{cfg.asr.modele_final} {eng.device}/{eng.compute_type}")
         except Exception as e:
             line("err", "Test Whisper sur GPU", str(e))
     try:
@@ -170,7 +170,8 @@ def cmd_diagnostic(args, cfg):
         line("warn", "Ollama", f"non joignable sur {cfg.llm.hote} (nécessaire pour le compte rendu)")
     from .secrets import get_hf_token
 
-    line("ok" if get_hf_token() else "warn", "Jeton Hugging Face", "présent" if get_hf_token() else
+    has_token = bool(get_hf_token())
+    line("ok" if has_token else "warn", "Jeton Hugging Face", "présent" if has_token else
          "absent (diarisation pyannote indisponible, repli par empreintes)")
     hf = Path(os.environ.get("HF_HOME", ""))
     line("ok", "Cache des modèles", str(hf))
@@ -188,7 +189,7 @@ def cmd_download(args, cfg):
     steps = []
     from faster_whisper.utils import download_model
 
-    for name in dict.fromkeys([cfg.asr.modele_live, cfg.asr.modele_final] + (args.extra_whisper or [])):
+    for name in dict.fromkeys([cfg.asr.modele_final] + (args.extra_whisper or [])):
         steps.append((f"Whisper {name}", lambda n=name: download_model(n)))
     from huggingface_hub import snapshot_download
 
@@ -243,16 +244,9 @@ def cmd_token(args, cfg):
 
 def cmd_choisir_llm(args, cfg):
     """Écrit le modèle Ollama choisi dans config.yaml (section llm) en gardant les commentaires."""
-    import re
-
-    p = cfg.root / "config.yaml"
-    txt = p.read_text(encoding="utf-8")
-    m = re.search(r"(?ms)^llm:\n(.*?)(?=^\S)", txt + "\nzz")
-    if not m:
+    if not write_config_values(cfg.root, "llm", {"modele": args.modele}):
         print("Section llm introuvable dans config.yaml")
         return 1
-    block = re.sub(r"(?m)^(\s+modele:\s*).*$", lambda mm: mm.group(1) + args.modele, m.group(1), count=1)
-    p.write_text(txt[:m.start(1)] + block + txt[m.end(1):], encoding="utf-8")
     print(f"config.yaml : llm.modele = {args.modele}")
     return 0
 
@@ -278,14 +272,10 @@ def _meeting(cfg, d: str) -> Path:
 
 
 def cmd_inscrire(args, cfg):
-    import soundfile as sf
-
     from .audio.track import load_track_16k
     from .meeting import enroll_agent
 
-    s = _services(cfg)
-    _ = sf
-    print(enroll_agent(s, args.agent, load_track_16k(Path(args.fichier))))
+    print(enroll_agent(_services(cfg), args.agent, load_track_16k(Path(args.fichier))))
 
 
 def cmd_normaliser(args, cfg):
@@ -298,9 +288,7 @@ def cmd_normaliser(args, cfg):
 
 def cmd_reindexer(args, cfg):
     s = _services(cfg)
-    rag = s.rag()
-    rag.embedder.device = s.rag_device(False)
-    print(rag.update(s.lexicon, force=True))
+    print(s.rag(busy=False).update(s.lexicon, force=True))
 
 
 def cmd_capture_test(args, cfg):
@@ -341,7 +329,7 @@ def main(argv=None):
     p.add_argument("--no-browser", action="store_true", help="serveur seul : n'ouvre ni fenêtre ni navigateur")
     p.add_argument("--navigateur", action="store_true", help="ouvre l'interface dans le navigateur au lieu de sa fenêtre")
     p = sub.add_parser("diagnostic")
-    p.add_argument("--whisper", action="store_true", help="teste aussi le modèle Whisper du direct sur le GPU")
+    p.add_argument("--whisper", action="store_true", help="teste aussi Whisper sur le GPU")
     p = sub.add_parser("telecharger-modeles")
     p.add_argument("--extra-whisper", nargs="*", help="modèles Whisper supplémentaires (bancs d'essai)")
     p = sub.add_parser("token")
@@ -373,8 +361,8 @@ def main(argv=None):
     cmd = args.cmd or "serve"
     if cmd == "serve":
         _log_to_file(cfg)
-    if cmd == "serve" and not hasattr(args, "no_browser"):
-        args.no_browser, args.navigateur = False, False
+        if not hasattr(args, "no_browser"):
+            args.no_browser, args.navigateur = False, False
     fn = {"serve": cmd_serve, "diagnostic": cmd_diagnostic, "telecharger-modeles": cmd_download, "token": cmd_token,
           "traiter": cmd_traiter, "regenerer": cmd_regenerer, "inscrire": cmd_inscrire, "normaliser": cmd_normaliser,
           "reindexer": cmd_reindexer, "choisir-llm": cmd_choisir_llm, "capture-test": cmd_capture_test}[cmd]

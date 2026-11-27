@@ -52,11 +52,10 @@ class KnowledgeWatcher:
 
     def _loop(self) -> None:
         while not self._stop.wait(1.0):
+            batch: set[str] = set()
             with self._lock:
-                ready = self._pending and time.monotonic() - self._last >= self.debounce_s
-                batch = set(self._pending) if ready else set()
-                if ready:
-                    self._pending.clear()
+                if self._pending and time.monotonic() - self._last >= self.debounce_s:
+                    batch, self._pending = self._pending, set()
             if batch:
                 try:
                     self.on_change(batch)

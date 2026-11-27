@@ -13,13 +13,17 @@ from typing import Callable
 
 from .model import Lexicon
 
+_INTRO = "Réunion de service du LSPD à Los Santos."
+
+
 # Approximation si le tokenizer Whisper n'est pas disponible (≈ 1 jeton / 3 caractères en français).
 def _approx_tokens(s: str) -> int:
     return max(1, len(s) // 3)
 
 
 def build_prompt(lex: Lexicon, max_tokens: int = 200, hotword_share: float = 0.35,
-                 count_tokens: Callable[[str], int] | None = None) -> tuple[str, str]:
+                 count_tokens: Callable[[str], int] | None = None,
+                 intro: str = _INTRO) -> tuple[str, str]:
     """Retourne (initial_prompt, hotwords) sans dépasser `max_tokens` au total."""
     count = count_tokens or _approx_tokens
     hot_budget = int(max_tokens * hotword_share)
@@ -30,8 +34,7 @@ def build_prompt(lex: Lexicon, max_tokens: int = 200, hotword_share: float = 0.3
     codes = sorted(lex.codes, key=lambda c: -c.priorite)
     hot_items: list[str] = []
     for item in [t.canonique for t in acr[:12]] + [c.code for c in codes[:10]] + [t.canonique for t in acr[12:]]:
-        candidate = ", ".join(hot_items + [item])
-        if count(candidate) > hot_budget:
+        if count(", ".join(hot_items + [item])) > hot_budget:
             break
         hot_items.append(item)
     hotwords = ", ".join(hot_items)
@@ -39,20 +42,16 @@ def build_prompt(lex: Lexicon, max_tokens: int = 200, hotword_share: float = 0.3
     # --- prompt naturel : agents, unités, lieux, termes
     agents = [a.nom for a in lex.agents if a.nom]
     surnoms = [s for a in lex.agents for s in a.surnoms if len(s) > 2]
-    lieux = [t.canonique for t in sorted(lex.terms, key=lambda t: -t.priorite) if t.categorie in ("lieu", "poste")]
-    unites = [t.canonique for t in sorted(lex.terms, key=lambda t: -t.priorite)
-              if t.categorie in ("unite", "canal") and not t.is_acronym]
-    autres = [t.canonique for t in sorted(lex.terms, key=lambda t: -t.priorite)
-              if t.categorie in ("procedure", "terme", "grade") and not t.is_acronym]
+    by_prio = sorted(lex.terms, key=lambda t: -t.priorite)
+    lieux = [t.canonique for t in by_prio if t.categorie in ("lieu", "poste")]
+    unites = [t.canonique for t in by_prio if t.categorie in ("unite", "canal") and not t.is_acronym]
+    autres = [t.canonique for t in by_prio if t.categorie in ("procedure", "terme", "grade") and not t.is_acronym]
 
-    parts: list[str] = ["Réunion de service du LSPD à Los Santos."]
+    parts: list[str] = [intro or _INTRO]
 
-    def try_add(sentence: str) -> bool:
-        candidate = " ".join(parts + [sentence])
-        if count(candidate) > prompt_budget:
-            return False
-        parts.append(sentence)
-        return True
+    def try_add(sentence: str) -> None:
+        if count(" ".join(parts + [sentence])) <= prompt_budget:
+            parts.append(sentence)
 
     def add_list(prefix: str, items: list[str], suffix: str = ".") -> None:
         chosen: list[str] = []

@@ -7,6 +7,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from ..asr.engine import free_cuda_cache
+
 log = logging.getLogger(__name__)
 RATE = 16000
 
@@ -46,13 +48,7 @@ class Diarizer:
 
     def unload(self) -> None:
         self._pipeline = None
-        try:
-            import torch
-
-            if torch.cuda.is_available():
-                torch.cuda.empty_cache()
-        except Exception:
-            pass
+        free_cuda_cache()
 
     def run(self, audio16k: np.ndarray, min_speakers: int | None = None, max_speakers: int | None = None,
             ) -> tuple[list[Turn], dict[str, np.ndarray]]:

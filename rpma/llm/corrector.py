@@ -11,11 +11,12 @@ from __future__ import annotations
 
 import logging
 import re
+from difflib import SequenceMatcher
 
 from rapidfuzz import fuzz
 
 from ..lexicon.model import Lexicon
-from ..textnorm import fold
+from ..textnorm import fold, parse_number_tokens
 from .client import LLMError, OllamaClient
 
 log = logging.getLogger(__name__)
@@ -32,6 +33,7 @@ Ta seule mission : corriger les erreurs de RECONNAISSANCE VOCALE évidentes :
 
 Interdits :
 - reformuler, résumer, raccourcir, réordonner, corriger le style ou la grammaire orale ;
+- retirer les hésitations (« euh », « hum », répétitions, « … ») : elles font partie de ce qui a été dit ;
 - ajouter une information absente ; inventer un nom, un code, un chiffre ;
 - modifier un segment en cas de doute : laisse-le tel quel.
 
@@ -131,8 +133,6 @@ def accept_correction(old: str, new: str, known: set[str] | None = None) -> bool
 
 def _only_stutter_deletions(old_words: list[str], new_words: list[str]) -> bool:
     """Vrai si chaque mot SUPPRIMÉ (sans rien à la place) répète un mot voisin de l'original."""
-    from difflib import SequenceMatcher
-
     for op, i1, i2, _j1, _j2 in SequenceMatcher(a=old_words, b=new_words, autojunk=False).get_opcodes():
         if op != "delete":
             continue
@@ -145,8 +145,6 @@ def _only_stutter_deletions(old_words: list[str], new_words: list[str]) -> bool:
 
 def _number_words_to_digits(text: str) -> list[str]:
     """Nombres écrits en lettres dans l'original (pour autoriser « dix-treize » -> « 10-13 »)."""
-    from ..textnorm import parse_number_tokens
-
     words = [w for w in re.split(r"[\s\-]+", fold(text)) if w]
     out = []
     for i in range(len(words)):

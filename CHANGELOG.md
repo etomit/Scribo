@@ -2,6 +2,19 @@
 
 Scribo se met à jour tout seul au lancement (si Internet répond). Voici ce qui a changé à chaque version.
 
+## 1.3.1 — 27 novembre 2026
+**Corrections**
+- Certains nombres prononcés après un code (« dix-sept cents… ») faisaient échouer le traitement de la réunion.
+- Après le rechargement du lexique, les grades étaient encore lus avec l'ancienne liste.
+
+**Allègement**
+- La transcription en direct, désactivée depuis les mesures en conditions réelles (retard et charge de la carte
+  graphique), est retirée : Scribo enregistre pendant la réunion et transcrit à l'arrêt, comme avant.
+- Le réglage « compte rendu détaillé » de config.yaml est retiré : le modèle « compte rendu » fait la même chose.
+- Code relu de bout en bout : doublons regroupés, code inutilisé supprimé (environ 1 000 lignes de moins), sans
+  changement de comportement.
+- Textes de l'installateur plus généraux.
+
 ## 1.3.0 — 27 novembre 2026
 **Nouveautés**
 - **Onglet Modèles** : choisissez ce que l'IA rédige après l'enregistrement. Chaque modèle se règle comme un
@@ -14,6 +27,8 @@ Scribo se met à jour tout seul au lancement (si Internet répond). Voici ce qui
 - **Voix** : en entretien, un seul candidat est reconnu, les autres participants par leur voix ; renommage
   « Le candidat ».
 - **Thème** clair, sombre ou comme Windows (en haut à droite).
+- **Raccourcis clavier modifiables** depuis l'interface (bouton « Modifier » à côté des raccourcis) : appuyez sur
+  la combinaison voulue, elle est enregistrée et active tout de suite.
 
 **Confidentialité**
 - Aucun modèle ni document personnel n'est livré avec Scribo : la version publique contient seulement un
@@ -21,6 +36,8 @@ Scribo se met à jour tout seul au lancement (si Internet répond). Voici ce qui
   mises à jour).
 
 **Améliorations**
+- L'installateur peut désormais être signé (disparition de l'avertissement « Éditeur inconnu » de Windows dès
+  qu'un certificat de signature est disponible).
 - Interface allégée (textes d'aide superflus retirés, bandeau de consentement plus court).
 - Meilleure correction des codes et sigles mal entendus par la transcription.
 

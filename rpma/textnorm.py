@@ -58,9 +58,7 @@ def accent_insensitive_pattern(text: str) -> str:
         else:
             out.append(re.escape(ch))
     # Fusionner les séparateurs consécutifs
-    pat = "".join(out)
-    pat = re.sub(r"(\[\\s\\-\\\._/\]\*)+", r"[\\s\\-\\._/]*", pat)
-    return pat
+    return re.sub(r"(\[\\s\\-\\\._/\]\*)+", r"[\\s\\-\\._/]*", "".join(out))
 
 
 # ---------------------------------------------------------------------------
@@ -86,26 +84,18 @@ _TOKEN_RE = re.compile(
 
 
 def tokenize(text: str) -> list[Token]:
-    toks = []
-    for m in _TOKEN_RE.finditer(text):
-        kind = m.lastgroup or "punct"
-        toks.append(Token(m.group(0), m.start(), m.end(), kind))
-    return toks
+    return [Token(m.group(0), m.start(), m.end(), m.lastgroup or "punct") for m in _TOKEN_RE.finditer(text)]
 
 
 # ---------------------------------------------------------------------------
 # Nombres français en lettres <-> entiers (0..199 suffisent pour les codes radio)
 # ---------------------------------------------------------------------------
 
-_UNITS = {
-    "zero": 0, "un": 1, "une": 1, "deux": 2, "trois": 3, "quatre": 4, "cinq": 5,
-    "six": 6, "sept": 7, "huit": 8, "neuf": 9, "dix": 10, "onze": 11, "douze": 12,
-    "treize": 13, "quatorze": 14, "quinze": 15, "seize": 16,
-}
-_TENS = {
-    "vingt": 20, "vingts": 20, "trente": 30, "quarante": 40, "cinquante": 50,
-    "soixante": 60, "cent": 100, "cents": 100,
-}
+_FR_0_16 = ["zero", "un", "deux", "trois", "quatre", "cinq", "six", "sept", "huit",
+            "neuf", "dix", "onze", "douze", "treize", "quatorze", "quinze", "seize"]
+_FR_TENS = {20: "vingt", 30: "trente", 40: "quarante", 50: "cinquante", 60: "soixante"}
+_UNITS = {w: n for n, w in enumerate(_FR_0_16)} | {"une": 1}
+_TENS = {w: n for n, w in _FR_TENS.items()} | {"vingts": 20, "cent": 100, "cents": 100}
 NUMBER_WORDS = set(_UNITS) | set(_TENS) | {"et"}
 
 # Anglais (codes 10 souvent dits « ten-four »)
@@ -129,31 +119,21 @@ def words_to_int(words: list[str]) -> int | None:
     ws = [w for w in words if w]
     if ws[0] == "et" or ws[-1] == "et":
         return None
-    total = 0
-    current = 0
-    i = 0
+    total = current = i = 0
     while i < len(ws):
         w = ws[i]
-        if w == "et":
-            i += 1
-            continue
         if w == "quatre" and i + 1 < len(ws) and ws[i + 1] in ("vingt", "vingts"):
             current += 80
             i += 2
             continue
         if w in ("cent", "cents"):
-            current = (current or 1) * 100
-            total += current
+            total += (current or 1) * 100
             current = 0
-            i += 1
-            continue
-        if w in _TENS:
+        elif w in _TENS:
             current += _TENS[w]
         elif w in _UNITS:
-            v = _UNITS[w]
-            # « dix-sept » = 17, « soixante-dix » = 70
-            current += v
-        else:
+            current += _UNITS[w]  # « dix-sept » = 17, « soixante-dix » = 70
+        elif w != "et":
             return None
         i += 1
     return total + current
@@ -170,23 +150,18 @@ def parse_number_tokens(tokens: list[str], max_words: int = 5) -> tuple[int, int
         if not all(t in NUMBER_WORDS for t in chunk):
             break
         v = words_to_int(chunk)
-        if v is not None and _is_canonical_fr(chunk, v):
+        if v is not None and v <= 199 and _is_canonical_fr(chunk, v):
             best = (v, n)
     return best
+
+
+_CANON = {"une": "un", "vingts": "vingt", "cents": "cent"}
 
 
 def _is_canonical_fr(words: list[str], value: int) -> bool:
     """Vérifie que la suite de mots est l'écriture usuelle du nombre (évite « deux trois » = 5)."""
     expect = int_to_words_fr(value).replace("-", " ").split()
-    got = [w for w in words]
-    norm = [("un" if w == "une" else ("vingt" if w == "vingts" else ("cent" if w == "cents" else w))) for w in got]
-    exp = [("vingt" if w == "vingts" else ("cent" if w == "cents" else w)) for w in expect]
-    return norm == exp
-
-
-_FR_0_16 = ["zero", "un", "deux", "trois", "quatre", "cinq", "six", "sept", "huit",
-            "neuf", "dix", "onze", "douze", "treize", "quatorze", "quinze", "seize"]
-_FR_TENS = {20: "vingt", 30: "trente", 40: "quarante", 50: "cinquante", 60: "soixante"}
+    return [_CANON.get(w, w) for w in words] == [_CANON.get(w, w) for w in expect]
 
 
 def int_to_words_fr(n: int) -> str:

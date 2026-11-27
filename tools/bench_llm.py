@@ -32,6 +32,7 @@ from rapidfuzz import fuzz  # noqa: E402
 from rpma.config import Config  # noqa: E402
 from rpma.llm.client import OllamaClient  # noqa: E402
 from rpma.llm.summarizer import summarize  # noqa: E402
+from tools.eval_testset import TESTSET, append_benchmarks, load_reference  # noqa: E402
 
 CANDIDATS = ["ministral-3:14b", "qwen3:14b", "gemma3:12b", "mistral-small3.2:24b", "gpt-oss:20b", "qwen3:30b-a3b"]
 
@@ -45,13 +46,13 @@ def recall(expected: list[str], found: list[str]) -> float:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--jeu", default=str(ROOT / "tests" / "data" / "testset"))
+    ap.add_argument("--jeu", default=str(TESTSET))
     ap.add_argument("--modeles", nargs="+", default=None)
     ap.add_argument("--pull", action="store_true")
     ap.add_argument("--heure", action="store_true", help="simule une réunion d'une heure (transcription répétée)")
     args = ap.parse_args()
     cfg = Config.load()
-    ref = json.loads((Path(args.jeu) / "reference.json").read_text(encoding="utf-8"))
+    ref = load_reference(args.jeu)
     segs = [{"start": r["debut"], "end": r["fin"], "speaker": r["locuteur"], "text": r["reference"]} for r in ref["segments"]]
     if args.heure:
         rep = max(1, int(3600 / ref["duree_s"]))
@@ -98,17 +99,13 @@ def main():
         llm.unload()
     if not rows:
         return
-    out = ROOT / "docs" / "BENCHMARKS.md"
-    out.parent.mkdir(exist_ok=True)
     lines = [f"\n## LLM — {datetime.now():%Y-%m-%d %H:%M} ({'1 h simulée' if args.heure else 'jeu de test'})\n",
              "| Modèle | JSON valide | Durée (s) | Jetons/s | Rappel décisions | Rappel tâches | Sections agents | Noms inventés |",
              "|---|---|---|---|---|---|---|---|"]
     for r in rows:
         lines.append(f"| {r['modele']} | {'oui' if r['json_ok'] else 'non'} | {r['duree_s']} | {r['jetons_par_s']} | "
                      f"{r['rappel_decisions']} | {r['rappel_taches']} | {r['sections_agents']} | {', '.join(r['noms_inventes']) or '—'} |")
-    with out.open("a", encoding="utf-8") as f:
-        f.write("\n".join(lines) + "\n")
-    print(f"\nRésultats ajoutés à {out}. Choisissez le modèle : python -m rpma choisir-llm <modèle>")
+    print(f"\nRésultats ajoutés à {append_benchmarks(lines)}. Choisissez le modèle : python -m rpma choisir-llm <modèle>")
 
 
 if __name__ == "__main__":

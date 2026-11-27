@@ -4,17 +4,15 @@
   similarité cosinus, avec seuil ; un agent ne peut recevoir qu'un groupe, sauf si
   un second groupe lui ressemble « fortement » (la diarisation coupe parfois une
   même voix en deux) ; les autres deviennent « Intervenant N ».
-- Direct : identification énoncé par énoncé + regroupement en ligne des inconnus.
 """
 
 from __future__ import annotations
 
-import threading
 from dataclasses import dataclass
 
 import numpy as np
 
-from .embedder import cosine, l2norm
+from .embedder import cosine
 
 
 @dataclass
@@ -43,18 +41,15 @@ def assign_clusters(cluster_embs: dict[str, np.ndarray], voiceprints: dict[str, 
     S = np.zeros((len(clusters), len(agents)), np.float32)
     for i, c in enumerate(clusters):
         for j, a in enumerate(agents):
-            if cluster_embs[c].shape == voiceprints[a].shape:
-                S[i, j] = cosine(cluster_embs[c], voiceprints[a])
-            else:
-                S[i, j] = -1.0
+            same = cluster_embs[c].shape == voiceprints[a].shape
+            S[i, j] = cosine(cluster_embs[c], voiceprints[a]) if same else -1.0
 
     rows, cols = linear_sum_assignment(-S)
     taken_agents: dict[str, str] = {}
     for i, j in zip(rows, cols):
         if S[i, j] >= threshold:
             c, a = clusters[i], agents[j]
-            sorted_scores = np.sort(S[i])[::-1]
-            second = float(sorted_scores[1]) if len(sorted_scores) > 1 else 0.0
+            second = float(np.sort(S[i])[-2]) if len(agents) > 1 else 0.0
             result[c] = Assignment(c, a, labels.get(a, a), float(S[i, j]),
                                    "voix-forte" if S[i, j] >= strong else "voix", second)
             taken_agents[a] = c
@@ -70,52 +65,6 @@ def assign_clusters(cluster_embs: dict[str, np.ndarray], voiceprints: dict[str, 
 
 
 def _unknowns(clusters: list[str], result: dict[str, Assignment]) -> dict[str, Assignment]:
-    n = 1
-    for c in clusters:
+    for n, c in enumerate(clusters, 1):
         result[c] = Assignment(c, None, f"Intervenant {n}", 0.0, "inconnu")
-        n += 1
     return result
-
-
-class LiveIdentifier:
-    """Identification en direct (piste application), énoncé par énoncé.
-
-    Les voix inconnues sont regroupées en ligne (« Intervenant 1, 2… ») ; ces étiquettes
-    sont provisoires : la passe finale (pyannote) fait foi pour le compte rendu.
-    """
-
-    def __init__(self, voiceprints: dict[str, np.ndarray], labels: dict[str, str],
-                 threshold: float, cluster_threshold: float = 0.55, smoothing: int = 3):
-        self.voiceprints = {k: l2norm(v) for k, v in voiceprints.items()}
-        self.labels = labels
-        self.threshold = threshold
-        self.cluster_threshold = cluster_threshold
-        self._unknown: list[tuple[np.ndarray, int]] = []  # (centroïde, n)
-        self._lock = threading.Lock()
-
-    def identify(self, emb: np.ndarray | None) -> tuple[str, str | None, float]:
-        """Retourne (libellé, agent_id ou None, score)."""
-        if emb is None:
-            return "Intervenant ?", None, 0.0
-        with self._lock:
-            best_a, best_s = None, -1.0
-            for a, v in self.voiceprints.items():
-                if v.shape != emb.shape:
-                    continue
-                s = cosine(emb, v)
-                if s > best_s:
-                    best_a, best_s = a, s
-            if best_a is not None and best_s >= self.threshold:
-                return self.labels.get(best_a, best_a), best_a, best_s
-            # regroupement des inconnus
-            best_k, best_ks = -1, -1.0
-            for k, (centroid, _) in enumerate(self._unknown):
-                s = cosine(emb, centroid)
-                if s > best_ks:
-                    best_k, best_ks = k, s
-            if best_k >= 0 and best_ks >= self.cluster_threshold:
-                centroid, n = self._unknown[best_k]
-                self._unknown[best_k] = (l2norm((centroid * n + emb) / (n + 1)), n + 1)
-                return f"Intervenant {best_k + 1}", None, best_ks
-            self._unknown.append((emb, 1))
-            return f"Intervenant {len(self._unknown)}", None, 0.0

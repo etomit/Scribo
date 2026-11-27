@@ -45,7 +45,7 @@ ASSET_RX = re.compile(r"^Scribo-v?\d+\.\d+\.\d+\.zip$")
 USER_FILES = {"config.yaml", "knowledge/agents.yaml", "knowledge/lexique.yaml"}
 # jamais écrits par une mise à jour (données, modèles, environnement)
 PROTECTED_PREFIXES = (".git/", ".venv/", ".uv/", "models/", "data/", "reunions/", "knowledge/voix/",
-                      "knowledge/docs/")
+                      "knowledge/docs/", "knowledge/modeles/")
 UA = {"User-Agent": "Scribo-updater", "Accept": "application/vnd.github+json"}
 # entrée « Applications » de Windows créée par l'installateur (AppId de installer/scribo.iss)
 UNINSTALL_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{5B98FE31-6F63-47E5-9064-9B9205BC6385}_is1"

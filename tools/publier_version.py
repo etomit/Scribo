@@ -21,37 +21,21 @@ from __future__ import annotations
 import argparse
 import re
 import shutil
-import subprocess
 import sys
 import tempfile
-import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from rpma.updater import MANIFEST, USER_FILES, parse_version, write_manifest  # noqa: E402
+from rpma.updater import USER_FILES, parse_version  # noqa: E402
+from tools.fabriquer_version import _run as run, build, find_iscc  # noqa: E402
 
 PUBLIC = "etomit/Scribo"
-ISS = ROOT / "installer" / "scribo.iss"
 
-
-def find_iscc() -> str | None:
-    """Compilateur d'Inno Setup (installation utilisateur par winget, ou pour tous les utilisateurs)."""
-    import os
-
-    cands = [shutil.which("iscc"),
-             os.path.expandvars(r"%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe"),
-             os.path.expandvars(r"%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe"),
-             os.path.expandvars(r"%ProgramFiles%\Inno Setup 6\ISCC.exe")]
-    return next((c for c in cands if c and Path(c).exists()), None)
-
-
-def run(*cmd, cwd=ROOT, check=True, capture=True) -> str:
-    r = subprocess.run(list(cmd), cwd=cwd, capture_output=capture, text=True, encoding="utf-8")
-    if check and r.returncode != 0:
-        sys.exit(f"Échec : {' '.join(cmd)}\n{r.stdout}\n{r.stderr}")
-    return (r.stdout or "").strip()
+# Auteur des commits du dépôt public : le propriétaire (etomit), avec son adresse GitHub « noreply » —
+# les commits sont rattachés à son compte sans exposer d'adresse e-mail personnelle.
+PUBLIC_AUTHOR = ("etomit", "76531913+etomit@users.noreply.github.com")
 
 
 def current_version() -> str:
@@ -92,28 +76,9 @@ def main() -> None:
 
     with tempfile.TemporaryDirectory(prefix="scribo-pub-") as tmpd:
         tmp = Path(tmpd)
-        # 3. contenu de la version + manifeste + zip
+        # 3. contenu de la version + manifeste + zip + installateur (même recette que la CI)
         src = tmp / "src"
-        src.mkdir()
-        tar = tmp / "src.tar"
-        run("git", "archive", "--format=tar", "-o", str(tar), tag)
-        shutil.unpack_archive(str(tar), str(src))
-        files = [p.relative_to(src).as_posix() for p in src.rglob("*") if p.is_file()]
-        write_manifest(src, files, v)
-        dist = ROOT / "dist"
-        dist.mkdir(exist_ok=True)
-        zpath = dist / f"Scribo-{tag}.zip"
-        with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as z:
-            for f in files + [MANIFEST]:
-                z.write(src / f, f)
-            for d in ("knowledge/docs", "reunions"):     # dossiers attendus, vides
-                z.writestr(d + "/", "")
-        print(f"✔ Archive : {zpath.name} ({zpath.stat().st_size // 1024} Ko, {len(files)} fichiers)")
-        run(iscc, "/Qp", f"/DAppVersion={v}", f"/DSrcDir={src}", f"/DOutDir={dist}", str(ISS))
-        setup = dist / f"Scribo-Setup-{tag}.exe"
-        if not setup.exists():
-            sys.exit(f"Installateur non fabriqué : {setup}")
-        print(f"✔ Installateur : {setup.name} ({setup.stat().st_size // 1024} Ko)")
+        zpath, setup = build(tag, v, ROOT / "dist", iscc, src)
 
         # 4. dépôt public : contenu = cette version, puis release
         pub = tmp / "public"
@@ -122,9 +87,13 @@ def main() -> None:
             if p.name != ".git":
                 shutil.rmtree(p) if p.is_dir() else p.unlink()
         shutil.copytree(src, pub, dirs_exist_ok=True)
+        # images du README public (pas dans le zip des mises à jour : inutiles dans l'application)
+        if (ROOT / "publication" / "images").is_dir():
+            shutil.copytree(ROOT / "publication" / "images", pub / "images", dirs_exist_ok=True)
         run("git", "checkout", "-q", "-B", "main", cwd=pub)
         run("git", "add", "-A", cwd=pub)
-        run("git", "-c", "user.name=Scribo", "-c", "user.email=scribo@users.noreply.github.com",
+        name, email = PUBLIC_AUTHOR
+        run("git", "-c", f"user.name={name}", "-c", f"user.email={email}",
             "commit", "-q", "--allow-empty", "-m", f"Scribo {v} : {args.notes}", cwd=pub)
         run("git", "tag", tag, cwd=pub)
         run("git", "push", "-q", "-u", "origin", "main", tag, cwd=pub)

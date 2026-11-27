@@ -17,6 +17,11 @@ from .secrets import get_hf_token
 log = logging.getLogger(__name__)
 
 
+# Whisper « nettoie » l'oral (euh, répétitions) sauf si son amorce en contient : c'est le moyen
+# reconnu de lui faire transcrire les hésitations mot pour mot.
+DISFLUENT = "Euh… alors, hum… je… je pense que, euh… voilà, enfin…"
+
+
 class Services:
     def __init__(self, cfg: Config):
         self.cfg = cfg
@@ -27,10 +32,10 @@ class Services:
                                      fuzzy_threshold=cfg.lexique.seuil_flou,
                                      fuzzy_phonetic_threshold=cfg.lexique.seuil_flou_phonetique)
         self._prompt_cache: tuple[str, str] | None = None
-        self._live_engine = None
+        self._prompt_cache_key = ""
         self._embedder = None
         self._rag = None
-        self.session = None          # LiveSession en cours
+        self.session = None          # MeetingSession en cours
         self.jobs: dict[str, dict] = {}  # traitements post-réunion {dossier: état}
 
     # ------------------------------------------------------------------ lexique
@@ -47,12 +52,32 @@ class Services:
             self.bus.publish("info", message=f"Lexique rechargé : {len(lex.terms)} termes, {len(lex.codes)} codes, "
                                              f"{len(lex.agents)} agents")
 
-    def whisper_prompt(self, engine=None) -> tuple[str, str]:
+    def whisper_prompt(self, engine=None, template=None) -> tuple[str, str]:
+        """(initial_prompt, hotwords) de Whisper. Modèle hors RP : seulement sa phrase d'amorce."""
+        verbatim = template is not None and template.verbatim
+        if template is not None and not template.lexique_rp:
+            return ((template.amorce_whisper or "") + (" " + DISFLUENT if verbatim else "")).strip(), ""
+        intro = template.amorce_whisper if template is not None and template.amorce_whisper else None
+        if verbatim:
+            intro = ((intro or "Entretien au LSPD.") + " " + DISFLUENT)
         with self._lock:
-            if self._prompt_cache is None:
+            key = intro or ""
+            if self._prompt_cache is None or self._prompt_cache_key != key:
                 counter = engine.count_tokens if engine is not None and engine.loaded else None
-                self._prompt_cache = build_prompt(self.lexicon, self.cfg.asr.prompt.max_tokens, count_tokens=counter)
+                kw = {"intro": intro} if intro else {}
+                self._prompt_cache = build_prompt(self.lexicon, self.cfg.asr.prompt.max_tokens, count_tokens=counter, **kw)
+                self._prompt_cache_key = key
             return self._prompt_cache
+
+    @property
+    def templates(self):
+        """Modèles de compte rendu (fournis + knowledge/modeles)."""
+        from .templates import TemplateStore
+
+        return TemplateStore(self.cfg.knowledge_dir / "modeles")
+
+    def template_for(self, tid: str | None = None):
+        return self.templates.get(tid or self.cfg.general.get("modele_defaut") or None)
 
     def me_label(self) -> str:
         me = self.lexicon.me()
@@ -62,16 +87,6 @@ class Services:
         return {a.id: a.label for a in self.lexicon.agents}
 
     # ------------------------------------------------------------------ modèles
-    def live_engine(self):
-        from .asr.engine import WhisperEngine
-
-        with self._lock:
-            if self._live_engine is None:
-                c = self.cfg.asr
-                self._live_engine = WhisperEngine(c.modele_live, c.device, c.compute_type,
-                                                  cpu_threads=self.cfg.performance.threads_cpu)
-            return self._live_engine
-
     def final_engine(self):
         from .asr.engine import WhisperEngine
 
@@ -92,7 +107,8 @@ class Services:
 
         return VoiceStore(self.cfg.knowledge_dir, self.cfg.locuteurs.empreinte)
 
-    def rag(self):
+    def rag(self, busy: bool | None = None):
+        """Index des documents ; avec `busy`, place l'encodeur sur le CPU (réunion en cours) ou le GPU."""
         from .rag.index import DocIndex, Embedder
 
         with self._lock:
@@ -100,24 +116,19 @@ class Services:
                 r = self.cfg.rag
                 self._rag = DocIndex(self.cfg.knowledge_dir, self.cfg.data_dir,
                                      Embedder(r.modele_embeddings, r.device), r.taille_morceau, r.recouvrement)
+            if busy is not None:
+                d = self.cfg.rag.device
+                self._rag.embedder.device = d if d != "auto" else ("cpu" if busy else self.cfg.asr.device)
             return self._rag
-
-    def rag_device(self, busy: bool) -> str:
-        d = self.cfg.rag.device
-        if d != "auto":
-            return d
-        return "cpu" if busy else self.cfg.asr.device
 
     def llm(self) -> OllamaClient:
         c = self.cfg.llm
         return OllamaClient(c.hote, c.modele, c.contexte, c.temperature, c.keep_alive,
                             max_output_tokens=int(c.get("max_jetons_sortie", 4096)))
 
-    def free_live_models(self) -> None:
-        """Libère la VRAM des modèles du direct (avant la passe finale / le LLM)."""
+    def free_models(self) -> None:
+        """Libère la VRAM du modèle d'empreintes resté chargé (inscription d'une voix) avant la passe finale."""
         with self._lock:
-            if self._live_engine is not None:
-                self._live_engine.unload()
             if self._embedder is not None:
                 self._embedder.unload()
 

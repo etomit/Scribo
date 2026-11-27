@@ -1,4 +1,4 @@
-"""Piste audio horodatée : écriture du brut + flux 16 kHz mono pour l'ASR.
+"""Piste audio horodatée : écriture du brut (+ flux 16 kHz mono facultatif, pour l'inscription des voix).
 
 Chaque source (micro, application) pousse des blocs (échantillons, horodatage
 `time.perf_counter()` du premier échantillon). La piste :
@@ -6,8 +6,7 @@ Chaque source (micro, application) pousse des blocs (échantillons, horodatage
     en comblant les trous par du silence (le loopback par processus n'envoie
     rien quand le jeu est muet) — les deux pistes restent donc synchronisées ;
   - écrit le brut (FLAC/WAV, fréquence native) dans un thread dédié ;
-  - rééchantillonne en 16 kHz mono (soxr, flux continu) pour la VAD et Whisper.
-"""
+  - sur demande (on_audio16k), rééchantillonne en 16 kHz mono (soxr, flux continu)."""
 
 from __future__ import annotations
 
@@ -66,16 +65,14 @@ class Track:
     GAP_TOLERANCE_S = 0.08
 
     def __init__(self, info: TrackInfo, t0: float, raw_path: Path | None,
-                 on_audio16k: Callable[[np.ndarray, float], None] | None = None,
+                 on_audio16k: Callable[[np.ndarray], None] | None = None,
                  gain_db: float = 0.0):
         self.info = info
         self.t0 = t0                     # perf_counter() au début de la réunion
-        self.raw_path = raw_path
         self.on_audio16k = on_audio16k
         self.gain = float(10 ** (gain_db / 20.0)) if gain_db else 1.0
         self._pos = 0                    # nb d'échantillons (fréquence native) écrits
         self._resampler = Resampler(info.rate)
-        self._pos16 = 0
         self._paused = False
         self._lock = threading.Lock()
         self._q: queue.Queue = queue.Queue(maxsize=2000)
@@ -96,10 +93,6 @@ class Track:
     # -- contrôle ----------------------------------------------------------------
     def pause(self, paused: bool) -> None:
         self._paused = paused
-
-    @property
-    def duration_s(self) -> float:
-        return self._pos / self.info.rate
 
     # -- entrée ------------------------------------------------------------------
     def push(self, frames: np.ndarray, t_first: float | None) -> None:
@@ -142,9 +135,7 @@ class Track:
             return  # enregistrement seul : pas de flux 16 kHz (la passe finale relit le fichier brut)
         out = self._resampler.process(mono)
         if len(out):
-            t_start = self._pos16 / ASR_RATE
-            self._pos16 += len(out)
-            self.on_audio16k(out, t_start)
+            self.on_audio16k(out)
 
     def _write_loop(self) -> None:
         while True:

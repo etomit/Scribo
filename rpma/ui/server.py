@@ -11,20 +11,23 @@ import asyncio
 import io
 import json
 import logging
+import re
 import shutil
 import sys
 import threading
+import time
 import webbrowser
 from pathlib import Path
 
 import yaml
 from fastapi import Body, FastAPI, File, Form, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 
+from .. import __version__
+from ..config import write_config_values
 from ..hotkey import HotkeyManager, beep
 from ..lexicon.model import Agent, Lexicon
-from .. import __version__
 from ..services import Services
 
 log = logging.getLogger(__name__)
@@ -38,8 +41,7 @@ def create_app(services: Services) -> FastAPI:
     @app.middleware("http")
     async def no_cache(request, call_next):
         # La fenêtre (WebView2, profil persistant) gardait l'ancien style.css / app.js après une mise à
-        # jour : logo affiché en grand, anciens libellés (constaté sur la machine cible). Tout est local,
-        # le cache n'apporte rien : on le désactive pour la page et ses fichiers.
+        # jour. Tout est local, le cache n'apporte rien : on le désactive pour la page et ses fichiers.
         response = await call_next(request)
         if request.url.path == "/" or request.url.path.startswith("/static/"):
             response.headers["Cache-Control"] = "no-store"
@@ -55,20 +57,19 @@ def create_app(services: Services) -> FastAPI:
             raise HTTPException(404, "Réunion introuvable")
         return p
 
-    def start_session(micro=None, cible=None, titre="", capture_mic=True, capture_app=True):
-        from ..meeting import LiveSession
+    def start_session(micro=None, cible=None, titre="", capture_mic=True, capture_app=True, modele=None):
+        from ..meeting import MeetingSession
 
         with lock:
             if s.session is not None and s.session.state in ("enregistrement", "pause", "arret"):
                 raise HTTPException(409, "Une réunion est déjà en cours")
-            sess = LiveSession(s, micro, cible, titre, capture_mic, capture_app)
+            sess = MeetingSession(s, micro, cible, titre, capture_mic, capture_app, modele=modele or None)
             s.session = sess
         try:
-            d = sess.start()
+            return sess.start()
         except Exception as e:
             s.bus.publish("error", message=str(e))
             raise HTTPException(500, str(e))
-        return d
 
     # ------------------------------------------------------------------ pages
     @app.get("/", response_class=HTMLResponse)
@@ -87,14 +88,12 @@ def create_app(services: Services) -> FastAPI:
                 "derniere": last if last and not last.get("vu") else None}
 
     def maj_loop():
-        import time as _t
-
-        _t.sleep(60)   # pas pendant le démarrage
+        time.sleep(60)   # pas pendant le démarrage
         while maj_cfg.get("actives", True):
             rel = updater.check(maj_cfg.get("depot", updater.DEFAULT_REPO))
             if rel:
                 upd["disponible"] = {"version": rel["version"], "notes": rel["notes"]}
-            _t.sleep(6 * 3600)
+            time.sleep(6 * 3600)
 
     threading.Thread(target=maj_loop, name="maj", daemon=True).start()
 
@@ -123,7 +122,6 @@ def create_app(services: Services) -> FastAPI:
     def maj_installer():
         import os
         import subprocess
-        import sys
 
         if updater.is_dev_checkout(s.cfg.root):
             raise HTTPException(409, "Installation de développement : mettez à jour avec git pull")
@@ -147,10 +145,8 @@ def create_app(services: Services) -> FastAPI:
             "session": sess.status() if sess else None,
             "consentement": state["consent"],
             "ollama": llm.available(), "llm_modele": s.cfg.llm.modele,
-            "asr_live": s.cfg.asr.modele_live, "asr_final": s.cfg.asr.modele_final,
-            "direct": bool(s.cfg.asr.live.activer),
-            "raccourcis": {"demarrer_arreter": s.cfg.interface.raccourci_demarrer_arreter,
-                           "pause": s.cfg.interface.raccourci_pause},
+            "asr_final": s.cfg.asr.modele_final,
+            "raccourcis": hk_specs(),
             "jobs": s.jobs,
             "version": __version__,
             "moi_defini": s.lexicon.me() is not None,
@@ -184,7 +180,7 @@ def create_app(services: Services) -> FastAPI:
             raise HTTPException(400, "Confirmez que les participants ont été prévenus de l'enregistrement.")
         state["consent"] = True
         d = start_session(body.get("micro"), body.get("cible"), body.get("titre", ""),
-                          body.get("micro_actif", True), body.get("application_active", True))
+                          body.get("micro_actif", True), body.get("application_active", True), body.get("modele"))
         return {"reunion": d.name}
 
     @app.post("/api/reunion/pause")
@@ -248,9 +244,15 @@ def create_app(services: Services) -> FastAPI:
             from ..llm.recap import render_html, split_discord
 
             txt = (d / "recap.md").read_text(encoding="utf-8")
-            res["recap"] = {"texte": txt, "messages_discord": split_discord(txt), "html": render_html(txt)}
-        if "transcription" not in res and (d / "direct.jsonl").exists():
-            res["direct"] = [json.loads(line) for line in (d / "direct.jsonl").read_text(encoding="utf-8").splitlines() if line.strip()]
+            meta = res.get("meta") or {}
+            res["recap"] = {"texte": txt, "messages_discord": split_discord(txt), "html": render_html(txt),
+                            "modele": meta.get("modele"), "modele_nom": meta.get("modele_nom") or "Récap"}
+            if (d / "document.html").exists():   # trame remplie (entretien) : mise en forme d'origine
+                from ..trame_html import sanitize
+
+                doc = (d / "document.html").read_text(encoding="utf-8")
+                body = re.search(r"<body>(.*)</body>", doc, re.S)
+                res["recap"]["riche"] = res["recap"]["html"] = sanitize(body.group(1) if body else doc)
         return res
 
     @app.get("/api/reunions/{mid}/audio")
@@ -259,8 +261,7 @@ def create_app(services: Services) -> FastAPI:
         from ..audio.mixdown import make_mp3
 
         d = meeting_path(mid)
-        busy = s.session is not None and s.session.dir == d and s.session.state in ("enregistrement", "pause")
-        if busy:
+        if recording_in_progress(s) and s.session.dir == d:
             raise HTTPException(409, "Réunion en cours d'enregistrement")
         p = make_mp3(d)
         if p is None:
@@ -292,11 +293,141 @@ def create_app(services: Services) -> FastAPI:
         threading.Thread(target=target, daemon=True).start()
 
     @app.post("/api/reunions/{mid}/regenerer")
-    def regenerer(mid: str):
+    def regenerer(mid: str, body: dict = Body(default={})):
         from ..postprocess import regenerate_report
 
-        run_job(mid, regenerate_report, meeting_path(mid), s)
+        run_job(mid, regenerate_report, meeting_path(mid), s, (body or {}).get("modele") or None)
         return {"ok": True}
+
+    # ------------------------------------------------------------------ modèles de compte rendu
+    from ..templates import MOTEURS, from_dict, prompt_preview
+
+    def apercu(t) -> list[dict]:
+        from ..llm.recap import roster
+
+        return prompt_preview(t, roster(s.lexicon))
+
+    def tpl_out(t) -> dict:
+        return {**t.to_dict(), "apercu": apercu(t)}
+
+    @app.get("/api/modeles")
+    def modeles():
+        try:
+            items = s.templates.list()
+        except Exception as e:
+            raise HTTPException(500, str(e))
+        return {"modeles": [{"id": t.id, "nom": t.nom, "description": t.description, "moteur": t.moteur,
+                             "integre": t.integre, "personnalise": t.personnalise} for t in items],
+                "moteurs": MOTEURS, "defaut": s.template_for(None).id}
+
+    @app.get("/api/modeles/{tid}")
+    def modele(tid: str):
+        try:
+            return tpl_out(s.templates.get(tid))
+        except FileNotFoundError:
+            raise HTTPException(404, "Modèle introuvable")
+
+    @app.post("/api/modeles/apercu")
+    def modele_apercu(body: dict = Body(...)):
+        """Prompt complet tel que l'IA le recevra, pour le formulaire en cours d'édition (sans enregistrer)."""
+        try:
+            t = from_dict(body.get("id") or "apercu", body)
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        return {"apercu": apercu(t)}
+
+    @app.put("/api/modeles/{tid}")
+    def modele_save(tid: str, body: dict = Body(...)):
+        try:
+            return tpl_out(s.templates.save(body, tid))
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+
+    @app.post("/api/modeles")
+    def modele_new(body: dict = Body(...)):
+        """Nouveau modèle, vide ou copie d'un modèle existant (« copier_de »)."""
+        nom = (body.get("nom") or "").strip() or "Nouveau modèle"
+        if body.get("copier_de"):
+            base = s.templates.get(body["copier_de"]).to_yaml_dict()
+        else:
+            base = {"moteur": "parties", "contexte": "Tu analyses la transcription d'un échange enregistré.",
+                    "lexique_rp": True, "parties": [{"titre": "Résumé", "consigne": "Ce qu'il faut retenir, en 10 lignes."}]}
+        base["nom"] = nom
+        tid = s.templates.new_id(nom)
+        try:
+            return tpl_out(s.templates.save(base, tid))
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+
+    @app.delete("/api/modeles/{tid}")
+    def modele_delete(tid: str):
+        try:
+            return {"resultat": s.templates.delete(tid)}
+        except FileNotFoundError:
+            raise HTTPException(404, "Ce modèle n'a pas de version personnelle à supprimer")
+
+    # ------------------------------------------------------------------ préparation d'entretien (moteur trame)
+    @app.get("/api/preparation")
+    def preparation_get():
+        from ..preparation import load_draft
+
+        return load_draft(s)
+
+    @app.post("/api/preparation/generer")
+    async def preparation_generer(body: dict = Body(...)):
+        from ..preparation import prepare
+
+        if recording_in_progress(s):
+            raise HTTPException(409, "Préparez les questions avant de démarrer l'enregistrement.")
+        try:
+            return await asyncio.to_thread(prepare, s, body.get("modele") or "", body.get("fiche", ""),
+                                           body.get("candidat", ""))
+        except (ValueError, RuntimeError) as e:
+            raise HTTPException(400, str(e))
+
+    @app.put("/api/preparation")
+    def preparation_save(body: dict = Body(...)):
+        """Retouches du recruteur (questions modifiées à la main) avant l'entretien."""
+        from ..preparation import save_draft
+
+        if not body.get("modele") or not body.get("html"):
+            raise HTTPException(400, "Modèle et trame requis")
+        return save_draft(s, body["modele"], body.get("fiche", ""), body["html"], body.get("candidat", ""))
+
+    @app.delete("/api/preparation")
+    def preparation_delete():
+        from ..preparation import clear_draft
+
+        clear_draft(s)
+        return {"ok": True}
+
+    @app.get("/api/modeles/{tid}/exporter")
+    def modele_export(tid: str):
+        """Fichier .yaml du modèle, à envoyer à un ami (il l'importera dans son onglet Modèles)."""
+        try:
+            name, content = s.templates.export_yaml(tid)
+        except FileNotFoundError:
+            raise HTTPException(404, "Modèle introuvable")
+        return Response(content.encode("utf-8"), media_type="application/x-yaml",
+                        headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+    @app.post("/api/modeles/importer")
+    async def modele_import(fichier: UploadFile = File(...)):
+        try:
+            raw = (await fichier.read()).decode("utf-8-sig")
+            t = s.templates.import_yaml(fichier.filename or "modele.yaml", raw)
+        except (ValueError, UnicodeDecodeError) as e:
+            raise HTTPException(400, f"Import impossible : {e}")
+        except Exception as e:  # YAML illisible
+            raise HTTPException(400, f"Fichier illisible : {e}")
+        return {"id": t.id, "nom": t.nom}
+
+    @app.post("/api/modeles/{tid}/defaut")
+    def modele_defaut(tid: str):
+        t = s.templates.get(tid)
+        write_config_values(s.cfg.root, "general", {"modele_defaut": t.id})
+        s.cfg["general"]["modele_defaut"] = t.id
+        return {"defaut": t.id}
 
     @app.post("/api/reunions/{mid}/retraiter")
     def retraiter(mid: str, body: dict = Body(default={})):
@@ -365,7 +496,7 @@ def create_app(services: Services) -> FastAPI:
                      cible: str = Form(""), micro: str = Form(""), fichier: UploadFile | None = File(None)):
         from ..meeting import enroll_agent, record_enrollment
 
-        if s.session is not None and s.session.state in ("enregistrement", "pause"):
+        if recording_in_progress(s):
             raise HTTPException(409, "Arrêtez la réunion en cours avant d'inscrire une voix")
         if source == "fichier":
             if fichier is None:
@@ -436,9 +567,8 @@ def create_app(services: Services) -> FastAPI:
 
     @app.post("/api/documents/reindexer")
     async def reindex():
-        busy = s.session is not None and s.session.state in ("enregistrement", "pause")
-        rag = s.rag()
-        rag.embedder.device = s.rag_device(busy)
+        busy = recording_in_progress(s)
+        rag = s.rag(busy)
         res = await asyncio.to_thread(rag.update, s.lexicon, True)
         if not busy:
             rag.embedder.unload()
@@ -449,37 +579,79 @@ def create_app(services: Services) -> FastAPI:
         return JSONResponse({"erreur": exc.detail}, status_code=exc.status_code)
 
     # ------------------------------------------------------------------ raccourcis globaux
+    def bip(kind: str) -> None:
+        if s.cfg.interface.bip:
+            beep(kind)
+
     def hk_toggle():
-        sess = s.session
-        if sess is not None and sess.state in ("enregistrement", "pause"):
-            sess.stop()
-            if s.cfg.interface.bip:
-                beep("stop")
+        if recording_in_progress(s):
+            s.session.stop()
+            bip("stop")
             return
         if not state["consent"]:
-            if s.cfg.interface.bip:
-                beep("error")
+            bip("error")
             s.bus.publish("error", message="Raccourci : cochez d'abord « participants prévenus » dans l'interface "
                                            "(une fois par lancement).")
             return
         try:
             start_session()
-            if s.cfg.interface.bip:
-                beep("start")
+            bip("start")
         except Exception as e:
-            if s.cfg.interface.bip:
-                beep("error")
+            bip("error")
             s.bus.publish("error", message=f"Démarrage impossible : {e}")
 
     def hk_pause():
         if s.session is not None:
             s.session.toggle_pause()
-            if s.cfg.interface.bip:
-                beep("pause")
+            bip("pause")
 
-    app.state.hotkeys = HotkeyManager()
-    app.state.hotkeys.add(s.cfg.interface.raccourci_demarrer_arreter, hk_toggle)
-    app.state.hotkeys.add(s.cfg.interface.raccourci_pause, hk_pause)
+    def hk_specs() -> dict:
+        return {"demarrer_arreter": s.cfg.interface.raccourci_demarrer_arreter, "pause": s.cfg.interface.raccourci_pause}
+
+    def make_hotkeys() -> HotkeyManager:
+        hk = HotkeyManager()
+        hk.add(s.cfg.interface.raccourci_demarrer_arreter, hk_toggle)
+        hk.add(s.cfg.interface.raccourci_pause, hk_pause)
+        return hk
+
+    def restart_hotkeys() -> None:
+        app.state.hotkeys.stop()
+        app.state.hotkeys = make_hotkeys()
+        app.state.hotkeys.start()
+
+    app.state.hotkeys = make_hotkeys()
+
+    @app.get("/api/raccourcis")
+    def raccourcis():
+        return {**hk_specs(), "erreurs": list(getattr(app.state.hotkeys, "errors", []))}
+
+    @app.post("/api/raccourcis/suspendre")
+    def raccourcis_suspendre(body: dict = Body(...)):
+        """Met les raccourcis en veille pendant qu'on en saisit de nouveaux (sinon la saisie les déclencherait)."""
+        if body.get("suspendre"):
+            app.state.hotkeys.stop()
+        else:
+            restart_hotkeys()
+        return {"ok": True}
+
+    @app.put("/api/raccourcis")
+    def raccourcis_save(body: dict = Body(...)):
+        """Change les raccourcis globaux : validés, écrits dans config.yaml et réactivés tout de suite."""
+        from ..hotkey import validate_hotkey
+
+        try:
+            start = validate_hotkey(body.get("demarrer_arreter", ""))
+            pause = validate_hotkey(body.get("pause", ""))
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        if start == pause:
+            raise HTTPException(400, "Les deux raccourcis doivent être différents.")
+        values = {"raccourci_demarrer_arreter": start, "raccourci_pause": pause}
+        write_config_values(s.cfg.root, "interface", values)
+        s.cfg["interface"].update(values)
+        restart_hotkeys()
+        time.sleep(0.4)  # le temps que Windows accepte (ou refuse) les nouveaux raccourcis
+        return {"demarrer_arreter": start, "pause": pause, "erreurs": list(app.state.hotkeys.errors)}
 
     @app.post("/api/consentement")
     def consent(body: dict = Body(...)):
@@ -524,12 +696,10 @@ def run(services: Services, mode: str | None = None) -> None:
                 services.reload_lexicon()
             except Exception:
                 return
-        busy = services.session is not None and services.session.state in ("enregistrement", "pause")
-        if busy:
+        if recording_in_progress(services):
             return  # réindexation reportée à la fin de la réunion (pas de charge pendant le jeu)
         if services.cfg.rag.surveiller:
-            rag = services.rag()
-            rag.embedder.device = services.rag_device(False)
+            rag = services.rag(busy=False)
             res = rag.update(services.lexicon)
             rag.embedder.unload()
             services.bus.publish("info", message=f"Documents réindexés : {res}")
@@ -561,15 +731,13 @@ def run(services: Services, mode: str | None = None) -> None:
     finally:
         watcher.stop()
         app.state.hotkeys.stop()
-        if services.session is not None and services.session.state in ("enregistrement", "pause"):
+        if recording_in_progress(services):
             services.session.stop(process=False)
         log.info("Arrêt terminé")
 
 
 def asset_versions(html: str) -> str:
     """Ajoute ?v=<date de modification> aux fichiers /static/ (contourne tout cache restant)."""
-    import re
-
     def repl(m):
         f = STATIC / m.group(2)
         v = int(f.stat().st_mtime) if f.exists() else 0
@@ -598,8 +766,6 @@ def _webview_available() -> bool:
 
 def _wait_started(server, thread: threading.Thread, timeout_s: float = 30.0) -> bool:
     """Attend que uvicorn écoute (sinon la fenêtre afficherait une page d'erreur)."""
-    import time
-
     end = time.monotonic() + timeout_s
     while time.monotonic() < end:
         if server.started:
@@ -616,7 +782,7 @@ def recording_in_progress(services: Services) -> bool:
     return services.session is not None and services.session.state in ("enregistrement", "pause")
 
 
-def _run_window(url: str, services: Services, app=None) -> None:
+def _run_window(url: str, services: Services, app) -> None:
     """Fenêtre Windows dédiée ; bloque jusqu'à sa fermeture."""
     import webview
 
@@ -661,8 +827,7 @@ def _run_window(url: str, services: Services, app=None) -> None:
 
     win.events.shown += on_shown
     win.events.closing += on_closing
-    if app is not None:
-        app.state.quit = win.destroy      # « Mettre à jour et redémarrer »
+    app.state.quit = win.destroy      # « Mettre à jour et redémarrer »
     # private_mode=False : la page garde ses préférences locales (onglet choisi…) d'une fois sur l'autre
     webview.start(gui="edgechromium", private_mode=False, storage_path=str(services.cfg.root / "data" / "webview"),
                   icon=str(STATIC / "rpma.ico"))

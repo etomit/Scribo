@@ -4,7 +4,6 @@
     python tools\\eval_testset.py --asr large-v3-turbo  # autre modèle final
     python tools\\eval_testset.py --sans-llm            # sans relecture ni compte rendu LLM
     python tools\\eval_testset.py --empreinte pyannote  # compare les moteurs d'empreinte vocale
-    python tools\\eval_testset.py --direct              # mesure aussi le mode direct (segmentation + identification)
 
 Mesures :
   - WER (taux d'erreur de mots) brut Whisper / après lexique déterministe / après relecture LLM ;
@@ -35,6 +34,21 @@ env.setup()
 from rpma.config import Config  # noqa: E402
 from rpma.textnorm import fold, int_to_words_fr  # noqa: E402
 
+TESTSET = ROOT / "tests" / "data" / "testset"
+
+
+def load_reference(jeu: Path) -> dict:
+    return json.loads((Path(jeu) / "reference.json").read_text(encoding="utf-8"))
+
+
+def append_benchmarks(lines: list[str]) -> Path:
+    """Ajoute un tableau de mesures à docs/BENCHMARKS.md."""
+    out = ROOT / "docs" / "BENCHMARKS.md"
+    out.parent.mkdir(exist_ok=True)
+    with out.open("a", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+    return out
+
 
 def wer_norm(s: str) -> str:
     """Normalisation pour le WER : minuscules, sans ponctuation, nombres isolés en lettres."""
@@ -48,10 +62,8 @@ def wer_norm(s: str) -> str:
 def wer(ref: str, hyp: str) -> float:
     import jiwer
 
-    r, h = wer_norm(ref), wer_norm(hyp)
-    if not r:
-        return 0.0
-    return float(jiwer.wer(r, h))
+    r = wer_norm(ref)
+    return float(jiwer.wer(r, wer_norm(hyp))) if r else 0.0
 
 
 def term_recall(ref: str, hyp: str, terms: list[str]) -> tuple[float, dict]:
@@ -74,17 +86,16 @@ def overlap(a0, a1, b0, b1):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--jeu", default=str(ROOT / "tests" / "data" / "testset"))
+    ap.add_argument("--jeu", default=str(TESTSET))
     ap.add_argument("--asr", default=None, help="modèle Whisper final (défaut : config)")
     ap.add_argument("--device", default=None)
     ap.add_argument("--compute", default=None)
     ap.add_argument("--empreinte", default=None, choices=["speechbrain", "pyannote"])
     ap.add_argument("--sans-llm", action="store_true")
-    ap.add_argument("--direct", action="store_true")
     ap.add_argument("--garder", action="store_true", help="ne pas supprimer le dossier temporaire")
     args = ap.parse_args()
     jeu = Path(args.jeu)
-    ref = json.loads((jeu / "reference.json").read_text(encoding="utf-8"))
+    ref = load_reference(jeu)
 
     tmp = Path(tempfile.mkdtemp(prefix="rpma_eval_"))
     shutil.copytree(ROOT / "knowledge", tmp / "knowledge", ignore=shutil.ignore_patterns("voix"))
@@ -94,14 +105,10 @@ def main():
     cfg["general"]["dossier_knowledge"] = str(tmp / "knowledge")
     cfg["general"]["dossier_reunions"] = str(tmp / "reunions")
     cfg["general"]["dossier_donnees"] = str(tmp / "data")
-    if args.asr:
-        cfg["asr"]["modele_final"] = args.asr
-    if args.device:
-        cfg["asr"]["device"] = args.device
-    if args.compute:
-        cfg["asr"]["compute_type"] = args.compute
-    if args.empreinte:
-        cfg["locuteurs"]["empreinte"] = args.empreinte
+    for section, key, value in (("asr", "modele_final", args.asr), ("asr", "device", args.device),
+                                ("asr", "compute_type", args.compute), ("locuteurs", "empreinte", args.empreinte)):
+        if value:
+            cfg[section][key] = value
     if args.sans_llm:
         cfg["lexique"]["correction_llm"] = False
         cfg["llm"]["hote"] = "http://127.0.0.1:9"  # désactive le compte rendu LLM
@@ -152,18 +159,15 @@ def main():
                 results[f"termes_{name}"] = {"rappel": round(rec, 3), "detail": det}
 
     # ---------------------------------------------------------------- critères explicites
-    def hyp_around(rseg):
-        return " ".join(h["text"] for h in segs if overlap(rseg["debut"], rseg["fin"], h["start"], h["end"]) > 0.3)
-
-    def raw_around(rseg):
-        return " ".join(h["text_brut"] for h in segs if overlap(rseg["debut"], rseg["fin"], h["start"], h["end"]) > 0.3)
+    def around(rseg, field="text"):
+        return " ".join(h[field] for h in segs if overlap(rseg["debut"], rseg["fin"], h["start"], h["end"]) > 0.3)
 
     crit = {}
     for key, line_i, term in (("lspidi->LSPD", 1, "LSPD"), ("dix-treize->10-13", 1, "10-13"),
                               ("dix-sept->10-7", 16, "10-7"), ("elle esse esse de->LSSD", 14, "LSSD")):
         r = ref["segments"][line_i]
-        hyp = hyp_around(r)
-        crit[key] = {"ok": term in hyp, "brut": raw_around(r), "final": hyp}
+        hyp = around(r)
+        crit[key] = {"ok": term in hyp, "brut": around(r, "text_brut"), "final": hyp}
     results["criteres"] = crit
 
     # ---------------------------------------------------------------- intervenants
@@ -200,9 +204,6 @@ def main():
         results["compte_rendu"] = {"decisions": len(rep.get("decisions", [])), "taches": len(rep.get("taches", [])),
                                    "sections_agents": len(rep.get("par_agent", []))}
 
-    if args.direct:
-        results["direct"] = eval_live(s, jeu, ref)
-
     out_dir = jeu / "resultats"
     out_dir.mkdir(exist_ok=True)
     stamp = time.strftime("%Y%m%d_%H%M%S")
@@ -215,49 +216,6 @@ def main():
         shutil.rmtree(tmp, ignore_errors=True)
     else:
         print("Dossier de travail :", tmp)
-
-
-def eval_live(s, jeu: Path, ref: dict) -> dict:
-    """Simule le direct : segmentation VAD + Whisper live + identification vocale, au fil de l'eau."""
-    import numpy as np
-
-    from rpma.asr.segmenter import StreamSegmenter
-    from rpma.audio.track import load_track_16k
-    from rpma.speakers.matcher import LiveIdentifier
-
-    eng = s.live_engine().load()
-    prompt, hot = s.whisper_prompt(eng)
-    me = s.lexicon.me()
-    ident = LiveIdentifier({a: v for a, v in s.voice_store().all().items() if not (me and a == me.id)},
-                           s.agent_labels(), s.cfg.locuteurs.seuil_similarite)
-    out = {}
-    for piste in ("micro", "application"):
-        audio = load_track_16k(jeu / "audio" / f"{piste}.wav")
-        utts = []
-        seg = StreamSegmenter(piste, utts.append, None, end_silence_s=s.cfg.asr.live.silence_fin_s,
-                              max_len_s=s.cfg.asr.live.fenetre_max_s)
-        for i in range(0, len(audio), 1600):
-            seg.feed(audio[i:i + 1600], i / 16000)
-        seg.flush()
-        ok = tot = 0
-        proc = []
-        for u in utts:
-            t0 = time.perf_counter()
-            text = eng.transcribe_chunk(u.audio, "fr", 1, prompt, hot)
-            if piste == "application":
-                label, _, _ = ident.identify(s.embedder().embed(u.audio))
-            else:
-                label = s.me_label()
-            proc.append(time.perf_counter() - t0)
-            cands = [(overlap(r["debut"], r["fin"], u.start, u.end), r) for r in ref["segments"] if r["piste"] == piste]
-            ov, r = max(cands, key=lambda c: c[0])
-            if ov > 0 and text:
-                tot += 1
-                ok += label == r["locuteur"]
-        out[piste] = {"enonces": len(utts), "noms_corrects": f"{ok}/{tot}",
-                      "temps_traitement_median_s": round(float(np.median(proc)), 2) if proc else None,
-                      "latence_estimee_s": round(float(np.median(proc)) + s.cfg.asr.live.silence_fin_s, 2) if proc else None}
-    return out
 
 
 if __name__ == "__main__":

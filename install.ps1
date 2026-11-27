@@ -264,7 +264,7 @@ if (-not $DepuisInstallateur) { try {
         $s.Arguments = "-m rpma.bureau"
         $s.WorkingDirectory = $Root
         $s.IconLocation = Join-Path $Root "rpma\ui\static\rpma.ico"
-        $s.Description = "Scribo (comptes rendus de réunions RP, 100 % local)"
+        $s.Description = "Scribo (comptes rendus de réunions, 100 % local)"
         $s.Save()
     }
     Ok "Raccourcis créés : Bureau et menu Démarrer"

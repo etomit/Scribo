@@ -28,7 +28,7 @@ class EventBus:
 
     def publish(self, kind: str, **data) -> None:
         evt = {"type": kind, "ts": time.time(), **data}
-        if kind in ("segment", "partial", "status", "progress", "error", "info"):
+        if kind in ("status", "progress", "error", "info"):
             self.history.append(evt)
         msg = json.dumps(evt, ensure_ascii=False, default=str)
         with self._lock:

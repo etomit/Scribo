@@ -32,7 +32,7 @@ class VoiceStore:
             try:
                 return json.loads(self._meta_path.read_text(encoding="utf-8"))
             except json.JSONDecodeError:
-                return {}
+                pass
         return {}
 
     def _save_meta(self, meta: dict) -> None:
@@ -47,12 +47,9 @@ class VoiceStore:
 
     def all(self) -> dict[str, np.ndarray]:
         out = {}
-        meta = self._meta()
-        for agent_id, m in meta.items():
-            if self.backend in m.get("moteurs", {}):
-                v = self.get(agent_id)
-                if v is not None:
-                    out[agent_id] = v
+        for agent_id, m in self._meta().items():
+            if self.backend in m.get("moteurs", {}) and (v := self.get(agent_id)) is not None:
+                out[agent_id] = v
         return out
 
     def count(self, agent_id: str) -> int:

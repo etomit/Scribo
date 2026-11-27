@@ -23,15 +23,11 @@ _HALLU_RX = re.compile("|".join(HALLUCINATIONS), re.IGNORECASE)
 
 def is_hallucination(text: str) -> bool:
     t = text.strip()
-    if not t:
-        return True
-    if _HALLU_RX.search(t):
+    if not t or _HALLU_RX.search(t):
         return True
     # répétition pathologique (« le le le le le… »)
     words = t.lower().split()
-    if len(words) >= 8 and len(set(words)) <= 2:
-        return True
-    return False
+    return len(words) >= 8 and len(set(words)) <= 2
 
 
 @dataclass
@@ -85,13 +81,7 @@ class WhisperEngine:
             self._model = None
             self._batched = None
         gc.collect()
-        try:
-            import torch
-
-            if torch.cuda.is_available():
-                torch.cuda.empty_cache()
-        except Exception:
-            pass
+        free_cuda_cache()
 
     @property
     def loaded(self) -> bool:
@@ -104,26 +94,6 @@ class WhisperEngine:
             return len(self._model.hf_tokenizer.encode(" " + text).ids)
         except Exception:
             return max(1, len(text) // 3)
-
-    # -- transcription courte (direct) --------------------------------------------
-    def transcribe_chunk(self, audio: np.ndarray, language: str = "fr", beam_size: int = 1,
-                         initial_prompt: str | None = None, hotwords: str | None = None) -> str:
-        self.load()
-        with self._lock:
-            segments, _info = self._model.transcribe(
-                audio, language=language, beam_size=beam_size, best_of=1,
-                vad_filter=False, condition_on_previous_text=False,
-                initial_prompt=initial_prompt or None, hotwords=hotwords or None,
-                without_timestamps=True, temperature=[0.0, 0.2, 0.4],
-                no_speech_threshold=0.6, log_prob_threshold=-1.0,
-            )
-            texts = []
-            for s in segments:
-                if s.no_speech_prob > 0.8 and s.avg_logprob < -0.8:
-                    continue
-                texts.append(s.text.strip())
-        text = " ".join(t for t in texts if t).strip()
-        return "" if is_hallucination(text) else text
 
     # -- transcription complète (passe finale) ------------------------------------
     def transcribe_full(self, audio: np.ndarray, language: str = "fr", beam_size: int = 5,
@@ -163,6 +133,17 @@ class WhisperEngine:
                 if progress:
                     progress(min(1.0, s.end / total))
         return out
+
+
+def free_cuda_cache() -> None:
+    """Rend au pilote la VRAM libérée par PyTorch (après déchargement d'un modèle)."""
+    try:
+        import torch
+
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+    except Exception:
+        pass
 
 
 def cuda_available() -> bool:

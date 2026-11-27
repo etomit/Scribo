@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import re
 import sys
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 
 import psutil
 
@@ -25,8 +25,7 @@ class ProcessTarget:
     has_audio: bool = False
 
     def to_dict(self) -> dict:
-        return {"key": self.key, "label": self.label, "pid": self.pid, "exe": self.exe,
-                "children": self.children, "has_audio": self.has_audio}
+        return asdict(self)
 
 
 def _matches(name: str, patterns: list[str]) -> bool:
@@ -51,11 +50,8 @@ def find_root(patterns: list[str]) -> psutil.Process | None:
             candidates.append((not is_root, p.info.get("create_time") or 0, p))
         except (psutil.NoSuchProcess, psutil.AccessDenied):
             continue
-    if not candidates:
-        return None
     # racines d'abord, puis la plus ancienne
-    candidates.sort(key=lambda c: (c[0], c[1]))
-    return candidates[0][2]
+    return min(candidates, key=lambda c: (c[0], c[1]))[2] if candidates else None
 
 
 def children_names(proc: psutil.Process, limit: int = 12) -> list[str]:
@@ -72,11 +68,7 @@ def audio_session_pids() -> set[int]:
         return set()
     try:
         from pycaw.pycaw import AudioUtilities  # type: ignore
-        pids = set()
-        for s in AudioUtilities.GetAllSessions():
-            if s.Process is not None:
-                pids.add(s.Process.pid)
-        return pids
+        return {s.Process.pid for s in AudioUtilities.GetAllSessions() if s.Process is not None}
     except Exception:
         return set()
 

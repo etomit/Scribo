@@ -68,20 +68,22 @@ def slug(s: str) -> str:
     return s[:80] or "document"
 
 
+def _title(page: str, default: str) -> str:
+    m = re.search(r"<title>(.*?)</title>", page, re.S)
+    return re.sub(r"\s*-\s*Google.*$", "", _html.unescape(m.group(1))).strip() if m else default
+
+
 def fetch_doc(client: httpx.Client, doc_id: str) -> tuple[str, str]:
     # « mobilebasic » est servi directement par docs.google.com (pas de redirection vers un CDN)
     r = client.get(f"https://docs.google.com/document/d/{doc_id}/mobilebasic")
     r.raise_for_status()
-    title = re.search(r"<title>(.*?)</title>", r.text, re.S)
-    title = re.sub(r"\s*-\s*Google.*$", "", _html.unescape(title.group(1))).strip() if title else doc_id
-    return title, html_to_text(r.text)
+    return _title(r.text, doc_id), html_to_text(r.text)
 
 
 def fetch_sheet(client: httpx.Client, sheet_id: str) -> list[tuple[str, str]]:
     r = client.get(f"https://docs.google.com/spreadsheets/d/{sheet_id}/htmlview")
     r.raise_for_status()
-    title = re.search(r"<title>(.*?)</title>", r.text, re.S)
-    title = re.sub(r"\s*-\s*Google.*$", "", _html.unescape(title.group(1))).strip() if title else sheet_id
+    title = _title(r.text, sheet_id)
     gids = sorted(set(re.findall(r"gid=(\d+)", r.text))) or ["0"]
     names = dict(re.findall(r'"(\d{1,12})"\s*:\s*\{[^}]*?"name"\s*:\s*"([^"]+)"', r.text))
     out = []
@@ -115,16 +117,10 @@ def main(urls: list[str]) -> None:
                 continue
             kind, did = m.groups()
             try:
-                if kind == "document":
-                    title, text = fetch_doc(client, did)
+                for title, text in [fetch_doc(client, did)] if kind == "document" else fetch_sheet(client, did):
                     path = OUT / f"{slug(title)}.md"
                     path.write_text(f"# {title}\n\nSource : {url}\n\n{text}\n", encoding="utf-8")
                     print(f"✔ {path.name} ({len(text)} caractères)")
-                else:
-                    for title, text in fetch_sheet(client, did):
-                        path = OUT / f"{slug(title)}.md"
-                        path.write_text(f"# {title}\n\nSource : {url}\n\n{text}\n", encoding="utf-8")
-                        print(f"✔ {path.name} ({len(text)} caractères)")
             except httpx.HTTPError as e:
                 print(f"✖ {url} : {e} (le document est-il partagé « tous les utilisateurs disposant du lien » ?)")
 

@@ -31,12 +31,3 @@ def set_hf_token(token: str) -> None:
     import keyring
 
     keyring.set_password(SERVICE, USER, token.strip())
-
-
-def delete_hf_token() -> None:
-    try:
-        import keyring
-
-        keyring.delete_password(SERVICE, USER)
-    except Exception:
-        pass

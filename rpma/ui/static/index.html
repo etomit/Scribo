@@ -6,6 +6,7 @@
 <title>Scribo</title>
 <link rel="icon" type="image/png" href="/static/favicon.png">
 <link rel="stylesheet" href="/static/style.css">
+<script>try { var th = localStorage.getItem("theme"); if (th === "light" || th === "dark") document.documentElement.dataset.theme = th; } catch (e) {}</script>
 </head>
 <body>
 <header>
@@ -14,18 +15,19 @@
     <button data-tab="reunion" class="active">Réunion</button>
     <button data-tab="historique">Réunions passées</button>
     <button data-tab="agents">Agents &amp; voix</button>
+    <button data-tab="modeles">Modèles</button>
     <button data-tab="lexique">Lexique</button>
     <button data-tab="documents">Documents</button>
   </nav>
+  <div class="theme-switch" role="group" aria-label="Thème">
+    <button data-theme-set="light" title="Thème clair">☀</button><button data-theme-set="dark" title="Thème sombre">☾</button><button data-theme-set="system" title="Comme Windows">⚙</button>
+  </div>
   <div id="pill" class="pill">prêt</div>
 </header>
 
 <div id="maj-banner" class="maj-banner hidden"></div>
 <div id="pc-banner" class="pc-banner hidden"></div>
-<div class="consent-banner">
-  ⚠️ Prévenez <b>tous les participants</b> qu'ils sont enregistrés et respectez le règlement du serveur RP.
-  Les enregistrements restent sur ce PC.
-</div>
+<div class="consent-banner">⚠️ Prévenez <b>tous les participants</b> qu'ils sont enregistrés.</div>
 
 <main>
 <!-- ============================================================ RÉUNION -->
@@ -45,13 +47,22 @@
         <label class="check"><input type="checkbox" id="chk-app" checked> application</label>
       </div>
       <label>Titre (facultatif)<input id="inp-titre" placeholder="Réunion hebdomadaire, briefing…"></label>
+      <label>Compte rendu à produire<select id="sel-modele"></select></label>
       <label class="check consent"><input type="checkbox" id="chk-consent"> J'ai prévenu les participants qu'ils sont enregistrés</label>
       <div class="row buttons">
         <button id="btn-start" class="primary">● Démarrer</button>
         <button id="btn-pause" disabled>❚❚ Pause</button>
         <button id="btn-stop" class="danger" disabled>■ Arrêter</button>
       </div>
-      <p class="muted small" id="hotkeys"></p>
+      <div class="row hk-line"><p class="muted small" id="hotkeys"></p><button id="hk-edit" class="ghost small-btn">Modifier</button></div>
+      <div id="hk-panel" class="hk-panel hidden">
+        <div class="grid2">
+          <label>Démarrer / arrêter<input id="hk-start" class="hk-input" readonly></label>
+          <label>Pause / reprise<input id="hk-pause" class="hk-input" readonly></label>
+        </div>
+        <p class="small muted">Cliquez dans un champ puis appuyez sur la combinaison voulue (ex. Ctrl+Alt+N).</p>
+        <div class="row buttons"><button id="hk-save" class="primary">Enregistrer</button><button id="hk-cancel" class="ghost">Annuler</button><span id="hk-msg" class="small"></span></div>
+      </div>
     </div>
     <div class="card">
       <h2>État</h2>
@@ -67,9 +78,22 @@
       <div id="log" class="log"></div>
     </div>
   </div>
-  <div class="card">
-    <h2 id="live-title">Transcription</h2>
-    <div id="live" class="live"><p class="muted" id="live-hint">La transcription s'affichera ici.</p></div>
+  <div class="card hidden" id="prep-card">
+    <div class="row"><h2 style="flex:1">Préparation de l'entretien</h2><span id="prep-state" class="small muted"></span></div>
+    <div class="grid2">
+      <div>
+        <label>Nom du candidat (facultatif)<input id="prep-nom"></label>
+        <label>Fiche du candidat (copier-coller de la candidature)<textarea id="prep-fiche" rows="12" placeholder="Expériences, motivations…"></textarea></label>
+        <div class="row buttons">
+          <button id="prep-go" class="primary">✨ Préparer les questions</button>
+          <button id="prep-clear" class="ghost">Effacer</button>
+        </div>
+      </div>
+      <div>
+        <div class="row"><b style="flex:1">Trame préparée</b><button id="prep-copy" class="ghost">Copier pour Google Docs</button></div>
+        <div id="prep-doc" class="doc-paper" contenteditable="true"><p class="muted">Les questions préparées s'afficheront ici.</p></div>
+      </div>
+    </div>
   </div>
 </section>
 
@@ -98,7 +122,7 @@
       <div class="row buttons"><button id="ag-save" class="primary">Enregistrer</button><button id="ag-new" class="ghost">Nouveau</button></div>
       <hr>
       <h3>Inscrire la voix</h3>
-      <p class="small muted">10 à 30 s de l'agent parlant seul. Source « Application » de préférence.</p>
+      <p class="small muted">10 à 30 s, agent seul.</p>
       <label>Source
         <select id="en-source"><option value="application">Application (voix dans le jeu)</option><option value="micro">Micro (si l'agent parle sur ce PC)</option><option value="fichier">Fichier audio</option></select>
       </label>
@@ -110,6 +134,21 @@
     <div class="card">
       <h2>Agents connus</h2>
       <table class="table"><thead><tr><th>Matricule</th><th>Nom</th><th>Grade</th><th>Voix</th><th></th></tr></thead><tbody id="agents"></tbody></table>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ MODÈLES -->
+<section id="tab-modeles" class="tab">
+  <div class="grid-side">
+    <div class="card">
+      <h2>Modèles</h2>
+      <ul id="tpl-list" class="list"></ul>
+      <div class="row buttons"><button id="tpl-new" class="primary">+ Nouveau</button><button id="tpl-import" class="ghost">Importer…</button>
+        <input type="file" id="tpl-file" accept=".yaml,.yml" class="hidden"></div>
+    </div>
+    <div class="card" id="tpl-form">
+      <p class="muted">Sélectionnez un modèle.</p>
     </div>
   </div>
 </section>
@@ -136,7 +175,6 @@
 <section id="tab-documents" class="tab">
   <div class="card">
     <h2>Documents de référence (knowledge/docs)</h2>
-    <p class="small muted">PDF, DOCX, MD ou TXT : règlement, SOP, codes radio…</p>
     <div class="row"><input type="file" id="doc-file" multiple><button id="doc-up">Ajouter</button><button id="doc-reindex" class="ghost">Réindexer tout</button></div>
     <ul id="docs" class="list"></ul>
     <p id="doc-msg" class="small"></p>

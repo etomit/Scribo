@@ -5,8 +5,7 @@
     python tools\\bench_asr.py --device cpu --types int8          # sans GPU
 
 Utilise le jeu de test (tools/make_testset.py). Les résultats sont ajoutés à docs/BENCHMARKS.md
-pour justifier le choix des modèles dans config.yaml (direct = le plus rapide à qualité équivalente,
-passe finale = la meilleure qualité dans un temps raisonnable).
+pour justifier le choix d'asr.modele_final (la meilleure qualité dans un temps raisonnable).
 """
 
 from __future__ import annotations
@@ -29,7 +28,7 @@ from rpma.config import Config  # noqa: E402
 from rpma.lexicon.model import Lexicon  # noqa: E402
 from rpma.lexicon.normalizer import Normalizer  # noqa: E402
 from rpma.lexicon.prompt import build_prompt  # noqa: E402
-from tools.eval_testset import term_recall, wer  # noqa: E402
+from tools.eval_testset import TESTSET, append_benchmarks, load_reference, term_recall, wer  # noqa: E402
 
 
 def vram_used_mb() -> float | None:
@@ -45,7 +44,7 @@ def vram_used_mb() -> float | None:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--jeu", default=str(ROOT / "tests" / "data" / "testset"))
+    ap.add_argument("--jeu", default=str(TESTSET))
     ap.add_argument("--modeles", nargs="+", default=["large-v3-turbo", "large-v3"])
     ap.add_argument("--types", nargs="+", default=["float16", "int8_float16"])
     ap.add_argument("--device", default="cuda")
@@ -53,25 +52,16 @@ def main():
     args = ap.parse_args()
 
     from rpma.asr.engine import WhisperEngine
-    from rpma.asr.segmenter import StreamSegmenter
     from rpma.audio.track import load_track_16k
 
     cfg = Config.load()
     jeu = Path(args.jeu)
-    ref = json.loads((jeu / "reference.json").read_text(encoding="utf-8"))
+    ref = load_reference(jeu)
     lex = Lexicon.load(cfg.knowledge_dir)
     norm = Normalizer(lex)
     tracks = {p: load_track_16k(jeu / "audio" / f"{p}.wav") for p in ("micro", "application")}
     ref_txt = {p: " ".join(r["reference"] for r in ref["segments"] if r["piste"] == p) for p in tracks}
     audio_s = sum(len(a) for a in tracks.values()) / 16000
-
-    # énoncés du direct (même découpage pour tous les modèles)
-    utts = []
-    for p, a in tracks.items():
-        seg = StreamSegmenter(p, utts.append, None, end_silence_s=0.6, max_len_s=8)
-        for i in range(0, len(a), 1600):
-            seg.feed(a[i:i + 1600], i / 16000)
-        seg.flush()
 
     rows = []
     for model in args.modeles:
@@ -98,13 +88,6 @@ def main():
                 dt = time.perf_counter() - t0
                 best = dt if best is None else min(best, dt)
             peak = vram_used_mb()
-            # direct : latence par énoncé (beam 1)
-            lat = []
-            for u in utts:
-                t0 = time.perf_counter()
-                eng.transcribe_chunk(u.audio, "fr", 1, prompt, hot)
-                lat.append(time.perf_counter() - t0)
-            lat.sort()
             all_ref = " ".join(ref_txt.values())
             all_raw = " ".join(hyp.values())
             all_lex = " ".join(norm.normalize(hyp[p]).text for p in hyp)
@@ -112,7 +95,6 @@ def main():
             rec_lex, _ = term_recall(all_ref, all_lex, ref["attendus"]["termes"])
             row = {"modele": model, "type": ctype, "device": eng.device, "chargement_s": round(load_s, 1),
                    "rtf_final": round(best / audio_s, 3), "x_temps_reel": round(audio_s / best, 1),
-                   "latence_enonce_mediane_s": round(lat[len(lat) // 2], 2), "latence_enonce_p90_s": round(lat[int(len(lat) * .9)], 2),
                    "vram_mo": round(peak - base) if (peak and base) else None,
                    "wer_brut": round(wer(all_ref, all_raw), 3), "wer_lexique": round(wer(all_ref, all_lex), 3),
                    "termes_brut": round(rec_raw, 3), "termes_lexique": round(rec_lex, 3)}
@@ -122,18 +104,14 @@ def main():
 
     if not rows:
         return
-    out = ROOT / "docs" / "BENCHMARKS.md"
-    out.parent.mkdir(exist_ok=True)
     lines = [f"\n## ASR — {datetime.now():%Y-%m-%d %H:%M} ({rows[0]['device']}, audio {audio_s:.0f} s)\n",
-             "| Modèle | Précision | Chargement (s) | × temps réel (final) | Latence énoncé médiane / p90 (s) | VRAM (Mo) | WER brut | WER lexique | Termes brut | Termes lexique |",
-             "|---|---|---|---|---|---|---|---|---|---|"]
+             "| Modèle | Précision | Chargement (s) | × temps réel | VRAM (Mo) | WER brut | WER lexique | Termes brut | Termes lexique |",
+             "|---|---|---|---|---|---|---|---|---|"]
     for r in rows:
         lines.append(f"| {r['modele']} | {r['type']} | {r['chargement_s']} | {r['x_temps_reel']} | "
-                     f"{r['latence_enonce_mediane_s']} / {r['latence_enonce_p90_s']} | {r['vram_mo']} | {r['wer_brut']} | "
+                     f"{r['vram_mo']} | {r['wer_brut']} | "
                      f"{r['wer_lexique']} | {r['termes_brut']} | {r['termes_lexique']} |")
-    with out.open("a", encoding="utf-8") as f:
-        f.write("\n".join(lines) + "\n")
-    print(f"\nRésultats ajoutés à {out}")
+    print(f"\nRésultats ajoutés à {append_benchmarks(lines)}")
 
 
 if __name__ == "__main__":
