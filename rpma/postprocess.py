@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import html
 import json
+import re
 import logging
 import time
 from collections import Counter, defaultdict
@@ -41,6 +42,7 @@ from .speakers.diarize import Diarizer, Turn, cluster_audio
 from .speakers.embedder import cosine
 from .speakers.hints import HintExtractor, aggregate
 from .speakers.matcher import Assignment, assign_clusters
+from .trame_html import fixed_colors
 
 log = logging.getLogger(__name__)
 RATE = 16000
@@ -291,13 +293,19 @@ def process_meeting(meeting_dir: Path, services, skip_asr: bool = False) -> dict
     else:
         engine = services.final_engine().load()
         prompt, hot = services.whisper_prompt(engine, template)
+        wanted = cfg.asr.final.batch_size
+        if engine.fit_batch(wanted) < wanted:
+            bus.publish("info", message="La carte graphique est très occupée (jeu ouvert ?) : transcription en mode "
+                                        "économe, plus lente. Fermer le jeu pendant le traitement l'accélère.")
+        q["lots_asr"] = {}
         for name, stage in (("micro", "asr_micro"), ("application", "asr_application")):
             if name not in tracks:
                 continue
             prog.stage(stage, 0, f"Transcription finale ({name})")
-            asr_results[name] = engine.transcribe_full(
-                tracks[name], language=cfg.asr.langue, beam_size=cfg.asr.final.beam_size,
-                batch_size=cfg.asr.final.batch_size, initial_prompt=prompt, hotwords=hot, vad=cfg.asr.vad,
+            # par tranches, lot ajusté à la mémoire libre de la carte (un jeu ouvert peut la saturer en cours de route)
+            asr_results[name], q["lots_asr"][name] = engine.transcribe_adaptive(
+                tracks[name], batch_size=wanted, language=cfg.asr.langue, beam_size=cfg.asr.final.beam_size,
+                initial_prompt=prompt, hotwords=hot, vad=cfg.asr.vad,
                 progress=lambda f, st=stage: prog.stage(st, f))
         engine.unload()
         asr_cache.write_text(json.dumps({k: [asdict(s) for s in v] for k, v in asr_results.items()},
@@ -345,6 +353,11 @@ def process_meeting(meeting_dir: Path, services, skip_asr: bool = False) -> dict
         _renumber_unknowns(assignments)
         if template.moteur == "trame":   # entretien : un seul candidat, le reste = recruteurs
             label_candidate(assignments, app_segments, cluster_embs, load_for_meeting(meeting_dir).get("candidat", ""))
+        # voix superposées : petits groupes proches d'une personne reconnue, bouts de phrase coupés
+        q["voix_superposees_rattachees"] = (
+            absorb_overlap_voices(assignments, app_segments, cluster_embs, cfg.locuteurs.seuil_similarite)
+            + continue_sentences(app_segments, assignments))
+        _number_unknowns(assignments, app_segments)
         for s in app_segments:
             a = assignments[s["cluster"]]
             s.update(speaker=a.label, agent_id=a.agent_id, speaker_method=a.method, track="application")
@@ -489,6 +502,81 @@ def interview_roster(participants: list[dict], lexicon) -> str:
     return "\n".join(lines)
 
 
+def _talk(app_segments: list[dict]) -> Counter:
+    talk: Counter = Counter()
+    for s in app_segments:
+        talk[s["cluster"]] += max(0.0, s["end"] - s["start"])
+    return talk
+
+
+def _identity(a: Assignment) -> str | None:
+    """Personne reconnue : agent inscrit, ou le candidat d'un entretien."""
+    return a.agent_id or ("candidat" if a.method == "candidat" else None)
+
+
+def absorb_overlap_voices(assignments: dict[str, Assignment], app_segments: list[dict], cluster_embs: dict,
+                          threshold: float, max_s: float = 20.0, margin: float = 0.1) -> int:
+    """Voix superposées : quand deux personnes parlent en même temps, l'empreinte du mélange ne ressemble assez à
+    personne et la diarisation en fait une voix de plus (« Intervenant 3 », « Recruteur non identifié 2 »).
+    Un groupe inconnu COURT (< max_s secondes en tout) qui ressemble nettement à une personne déjà reconnue DANS
+    CETTE RÉUNION (sa voix du jour, pas seulement son inscription) lui est rattaché. Une voix qui ne ressemble à
+    personne reste à part (ce peut être une vraie personne de plus). Retourne le nombre de groupes rattachés."""
+    talk = _talk(app_segments)
+    groups: dict[str, list[str]] = defaultdict(list)
+    for k, a in assignments.items():
+        if _identity(a) and k in cluster_embs:
+            groups[_identity(a)].append(k)
+    cent = {}
+    for idt, ks in groups.items():
+        v = sum(cluster_embs[k] / (np.linalg.norm(cluster_embs[k]) + 1e-9) * max(talk[k], 0.1) for k in ks)
+        cent[idt] = v / (np.linalg.norm(v) + 1e-9)
+    moved = 0
+    for k, a in list(assignments.items()):
+        if _identity(a) or k not in cluster_embs or talk[k] >= max_s or not cent:
+            continue
+        e = cluster_embs[k] / (np.linalg.norm(cluster_embs[k]) + 1e-9)
+        sims = sorted(((float(e @ c), idt) for idt, c in cent.items()), reverse=True)
+        best, idt = sims[0]
+        second = sims[1][0] if len(sims) > 1 else 0.0
+        if best >= threshold and best - second >= margin:
+            ref = assignments[max(groups[idt], key=lambda c: talk[c])]
+            assignments[k] = Assignment(k, ref.agent_id, ref.label, round(best, 3),
+                                        ref.method if ref.method == "candidat" else "voix-proche", second)
+            moved += 1
+    return moved
+
+
+def continue_sentences(app_segments: list[dict], assignments: dict[str, Assignment], max_len_s: float = 3.0,
+                       gap_s: float = 0.6) -> int:
+    """Bout de phrase pris par une voix inconnue (souvent pendant une superposition) : un passage court qui CONTINUE
+    sans pause la phrase de la personne précédente (« …laisser ma place à d'autres » + « agents qui ») lui revient.
+    Retourne le nombre de passages réattribués."""
+    unknown = {k for k, a in assignments.items() if not _identity(a)}
+    segs = sorted(app_segments, key=lambda s: s["start"])
+    n = 0
+    for prev, cur in zip(segs, segs[1:]):
+        txt = cur["text"].strip()
+        if cur["cluster"] not in unknown or prev["cluster"] in unknown or not txt:
+            continue
+        if cur["end"] - cur["start"] > max_len_s or not 0 <= cur["start"] - prev["end"] <= gap_s:
+            continue
+        if prev["text"].rstrip().endswith((".", "?", "!")) or not txt[0].islower():
+            continue
+        cur["cluster"] = prev["cluster"]
+        n += 1
+    return n
+
+
+def _number_unknowns(assignments: dict[str, Assignment], app_segments: list[dict]) -> None:
+    """Numérote les voix inconnues restantes par temps de parole (« Intervenant 1 », « Recruteur non identifié 1 »)."""
+    talk = _talk(app_segments)
+    n = 1
+    for k in sorted((k for k, a in assignments.items() if not _identity(a) and talk[k] > 0), key=lambda k: -talk[k]):
+        a = assignments[k]
+        a.label = re.sub(r"\s*\d+$", "", a.label) + f" {n}"
+        n += 1
+
+
 def _renumber_unknowns(assignments: dict[str, Assignment]) -> None:
     n = 1
     for k in sorted(assignments):
@@ -585,7 +673,7 @@ def _write(meeting_dir, segments, participants, report, services, meta) -> None:
         if report["sortie"].get("html"):   # trame remplie : mise en forme d'origine (couleurs) conservée
             doc.write_text('<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>'
                            + html.escape(report.get("titre") or "") + "</title></head><body>"
-                           + report["sortie"]["html"] + "</body></html>", encoding="utf-8")
+                           + fixed_colors(report["sortie"]["html"]) + "</body></html>", encoding="utf-8")
         elif doc.exists():
             doc.unlink()
     elif report.get("recap"):

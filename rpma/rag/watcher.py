@@ -39,8 +39,9 @@ class KnowledgeWatcher:
                 if event.is_directory:
                     return
                 p = str(getattr(event, "dest_path", "") or event.src_path)
-                if "voix" in Path(p).parts or p.endswith((".tmp", "~")):
-                    return  # les empreintes vocales ne déclenchent pas de réindexation
+                parts = Path(p).parts
+                if "voix" in parts or "modeles" in parts or p.endswith((".tmp", "~")):
+                    return  # empreintes vocales et modèles de compte rendu : rien à réindexer
                 with parent._lock:
                     parent._pending.add(p)
                     parent._last = time.monotonic()

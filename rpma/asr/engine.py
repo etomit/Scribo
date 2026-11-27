@@ -6,11 +6,37 @@ import gc
 import logging
 import re
 import threading
+import time
 from dataclasses import dataclass, field
 
 import numpy as np
 
 log = logging.getLogger(__name__)
+
+# Mémoire de carte graphique EN PLUS du modèle chargé, au plus haut, selon la taille de lot de la passe finale
+# (Whisper large-v3 float16, RTX 4080 SUPER, extraits de 5 min ; docs/BENCHMARKS.md, 27/11/2026), arrondie au-dessus.
+BATCH_VRAM_GO = {16: 6.6, 8: 4.6, 4: 3.3, 2: 1.7}
+
+
+def silence_cuts(audio: np.ndarray, chunk_s: float = 180.0, search_s: float = 15.0, rate: int = 16000) -> list[int]:
+    """Bornes (en échantillons) de tranches d'environ `chunk_s` secondes, chacune coupée au moment le plus calme
+    (énergie la plus basse sur 0,5 s) à ± `search_s` secondes de la cible : on ne coupe pas au milieu d'un mot."""
+    n = len(audio)
+    if n <= (chunk_s + search_s) * rate:
+        return [0, n]
+    hop = rate // 10                                    # trames de 0,1 s
+    frames = n // hop
+    energy = np.sqrt(np.mean(audio[:frames * hop].astype(np.float32).reshape(frames, hop) ** 2, axis=1))
+    smooth = np.convolve(energy, np.ones(5) / 5, mode="same")
+    cuts = [0]
+    t = chunk_s
+    while (t + search_s) * rate < n:
+        lo, hi = int((t - search_s) * 10), min(frames, int((t + search_s) * 10))
+        k = lo + int(np.argmin(smooth[lo:hi]))
+        cuts.append(k * hop)
+        t = k / 10 + chunk_s
+    cuts.append(n)
+    return cuts
 
 # Hallucinations classiques de Whisper en français sur du silence / de la musique.
 HALLUCINATIONS = [
@@ -96,6 +122,59 @@ class WhisperEngine:
             return max(1, len(text) // 3)
 
     # -- transcription complète (passe finale) ------------------------------------
+    def fit_batch(self, wanted: int, margin_go: float = 0.4) -> int:
+        """Taille de lot qui tient dans la mémoire LIBRE de la carte (à appeler une fois le modèle chargé).
+
+        Si la carte est presque pleine (jeu resté ouvert), le pilote NVIDIA déborde en silence dans la mémoire
+        vive : rien ne plante, mais la transcription devient 10 à 20 fois plus lente (mesuré : 1,2× le temps réel
+        au lieu de 26×). Mieux vaut des lots plus petits, qui tiennent dans la carte."""
+        if self.device != "cuda" or not wanted or wanted <= 1:
+            return wanted
+        try:
+            import torch
+
+            free_go = torch.cuda.mem_get_info()[0] / 2**30
+        except Exception:
+            return wanted
+        for b in sorted(BATCH_VRAM_GO, reverse=True):
+            if b <= wanted and free_go >= BATCH_VRAM_GO[b] + margin_go:
+                return b
+        return 1
+
+    def transcribe_adaptive(self, audio: np.ndarray, batch_size: int = 16, chunk_s: float = 180.0,
+                            slow_rtf: float = 4.0, progress=None, **kwargs) -> tuple[list[AsrSegment], list[int]]:
+        """Passe finale par tranches (~3 min, coupées dans les silences), lot réévalué à chaque tranche.
+
+        Un jeu resté ouvert prend de la mémoire de carte en cours de route : la mémoire libre est remesurée avant
+        chaque tranche, et une tranche anormalement lente (débordement en mémoire vive : moins de `slow_rtf` fois
+        le temps réel) divise le lot par deux pour la suite. Retourne (segments, lots utilisés)."""
+        bounds = silence_cuts(audio, chunk_s)
+        total = max(1e-6, len(audio) / 16000)
+        cap = batch_size
+        out: list[AsrSegment] = []
+        used: list[int] = []
+        for a, e in zip(bounds, bounds[1:]):
+            piece = audio[a:e]
+            off, dur = a / 16000, (e - a) / 16000
+            b = min(cap, self.fit_batch(batch_size))
+            t0 = time.perf_counter()
+            segs = self.transcribe_full(
+                piece, batch_size=b, **kwargs,
+                progress=(lambda f, off=off, dur=dur: progress(min(1.0, (off + f * dur) / total))) if progress else None)
+            dt = time.perf_counter() - t0
+            if b > 1 and dt > 0 and dur / dt < slow_rtf:
+                cap = max(1, b // 2)
+                log.warning("Transcription lente (%.1f× le temps réel, lots de %d) : carte graphique saturée, "
+                            "lots de %d pour la suite", dur / dt, b, cap)
+            used.append(b)
+            for s in segs:
+                out.append(AsrSegment(s.start + off, s.end + off, s.text,
+                                      [Word(w.start + off, w.end + off, w.text, w.prob) for w in s.words],
+                                      s.avg_logprob, s.no_speech_prob))
+        if progress:
+            progress(1.0)
+        return out, used
+
     def transcribe_full(self, audio: np.ndarray, language: str = "fr", beam_size: int = 5,
                         batch_size: int = 16, initial_prompt: str | None = None,
                         hotwords: str | None = None, vad: dict | None = None,

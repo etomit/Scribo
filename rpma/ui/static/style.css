@@ -124,7 +124,15 @@ details.more { margin-top: 16px; } details.more summary { cursor: pointer; color
 /* ---------- Documents riches (trame d'entretien) : rendu « papier » pour garder les couleurs d'origine lisibles */
 .doc-paper { background: #fff; color: #1d2330; border: 1px solid var(--border); border-radius: 8px; padding: 14px 18px;
   max-height: 520px; overflow: auto; font: 14px/1.5 Arial, "Segoe UI", sans-serif; margin-top: 6px; }
+/* couleurs par variable des éditeurs Tiptap (« color: var(--hue-blue) ») : mêmes valeurs que VAR_COLORS
+   (rpma/trame_html.py), thème clair, lisibles sur la feuille blanche */
+.doc-paper { --hue-red: #ab2121; --hue-orange: #9d3a10; --hue-amber: #91460d; --hue-green: #06684c;
+  --hue-blue: #2252c3; --hue-violet: #7d2ac5; --hue-pink: #a71e58; --hue-teal: #116660; --muted-foreground: #525c6e; --foreground: #000000; }
 .doc-paper p { margin: 0 0 4px; }
+.doc-paper h1 { font-size: 20px; margin: 10px 0 6px; }
+.doc-paper h2 { font-size: 17px; margin: 8px 0 4px; }
+.doc-paper ul { margin: 0 0 4px; padding-left: 24px; }
+.doc-paper hr { border: none; border-top: 1px solid #d5d9e2; margin: 10px 0; }
 .doc-paper[contenteditable="true"]:focus { outline: 2px solid var(--accent); }
 .trame-edit { min-height: 220px; }
 

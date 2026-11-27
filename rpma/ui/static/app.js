@@ -279,6 +279,7 @@ async function showMeeting(id) {
 
     ${R ? `<div class="recap-box"><div class="row"><h3 style="flex:1;margin:0">${esc(R.modele_nom || "Récap")}</h3>
       ${R.riche ? "" : R.messages_discord.map((_, i) => `<button class="primary" data-discord="${i}">Copier pour Discord${nMsg > 1 ? ` (${i + 1}/${nMsg})` : ""}</button>`).join("")}
+      ${R.riche ? `<button id="mv-cad" title="Garde les couleurs d'origine de l'éditeur (CAD…)">Copier pour le CAD</button>` : ""}
       <button id="mv-gdoc" class="${R.riche ? "primary" : ""}">Copier pour Google Docs</button></div>
       ${R.riche ? `<div class="doc-paper">${R.riche}</div>` : `<div class="recap">${md(R.texte)}</div>`}
       ${nMsg > 1 && !R.riche ? `<p class="muted small">Découpé en ${nMsg} messages (limite Discord).</p>` : ""}</div>` : ""}
@@ -318,7 +319,8 @@ async function showMeeting(id) {
   if (R) {
     v.querySelectorAll("[data-discord]").forEach((b) => b.onclick = () =>
       copyText(R.messages_discord[+b.dataset.discord], null).then(() => log("Récap copié : collez-le dans Discord (Ctrl+V)")));
-    $("#mv-gdoc").onclick = () => copyText(R.texte, R.html).then(() => log("Récap copié : collez-le dans Google Docs (Ctrl+V)"));
+    $("#mv-gdoc").onclick = () => copyText(R.texte, fixedColors(R.html)).then(() => log("Récap copié : collez-le dans Google Docs (Ctrl+V)"));
+    if ($("#mv-cad")) $("#mv-cad").onclick = () => copyText(R.texte, R.html).then(() => log("Document copié : collez-le dans le CAD (Ctrl+V)"));
   }
   // renommage : une ligne par intervenant
   v.querySelectorAll(".spk").forEach((row) => {
@@ -347,6 +349,17 @@ async function showMeeting(id) {
     .then(() => log(`Régénération lancée : ${$("#mv-modele").selectedOptions[0]?.textContent || ""}`)).catch(logErr);
   $("#mv-redo").onclick = () => api(`/api/reunions/${eid}/retraiter`, { method: "POST", json: { garder_asr: confirm("Réutiliser la transcription Whisper existante (plus rapide) ?") } }).then(() => log("Retraitement lancé")).catch(logErr);
   $("#mv-del").onclick = async () => { if (confirm("Supprimer définitivement cette réunion et ses enregistrements ?")) { await api(`/api/reunions/${eid}`, { method: "DELETE" }); loadMeetings(); v.innerHTML = ""; } };
+}
+
+// Couleurs par variable (« var(--hue-blue) », éditeurs Tiptap comme un CAD) remplacées par leur valeur, lue
+// sur la feuille de l'interface (.doc-paper) : Google Docs ignore les variables CSS.
+function fixedColors(html) {
+  if (!html || !html.includes("var(--")) return html;
+  const probe = document.createElement("div"); probe.className = "doc-paper hidden"; document.body.appendChild(probe);
+  const cs = getComputedStyle(probe);
+  const out = html.replace(/var\(\s*--([\w-]+)\s*(?:,\s*([^)]*))?\)/g, (m, name, fb) => cs.getPropertyValue("--" + name).trim() || (fb || "").trim() || m);
+  probe.remove();
+  return out;
 }
 
 // Copie dans le presse-papiers : texte brut (Discord) ou HTML + texte (Google Docs garde gras et listes)
@@ -637,7 +650,8 @@ function savePrepSoon() {
   }, 1200);
 }
 $("#prep-doc").oninput = savePrepSoon; $("#prep-nom").oninput = savePrepSoon;
-$("#prep-copy").onclick = () => copyText($("#prep-doc").innerText, $("#prep-doc").innerHTML).then(() => log("Trame copiée : collez-la dans Google Docs (Ctrl+V)"));
+$("#prep-copy").onclick = () => copyText($("#prep-doc").innerText, fixedColors($("#prep-doc").innerHTML)).then(() => log("Trame copiée : collez-la dans Google Docs (Ctrl+V)"));
+$("#prep-cad").onclick = () => copyText($("#prep-doc").innerText, $("#prep-doc").innerHTML).then(() => log("Trame copiée : collez-la dans le CAD (Ctrl+V)"));
 $("#prep-clear").onclick = async () => {
   if (!confirm("Effacer la préparation en cours ?")) return;
   await api("/api/preparation", { method: "DELETE" }); $("#prep-fiche").value = ""; $("#prep-nom").value = ""; updatePrepCard();

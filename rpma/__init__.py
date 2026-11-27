@@ -1,3 +1,3 @@
 """Scribo — assistant de réunion RP 100 % local."""
 
-__version__ = "1.3.1"
+__version__ = "1.4.0"

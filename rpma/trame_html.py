@@ -20,7 +20,8 @@ ALLOWED_TAGS = {"p", "br", "span", "b", "strong", "i", "em", "u", "s", "ul", "ol
                 "h5", "h6", "div", "table", "thead", "tbody", "tr", "td", "th", "font", "hr", "blockquote", "sup", "sub"}
 BLOCK_TAGS = {"p", "br", "li", "h1", "h2", "h3", "h4", "h5", "h6", "div", "tr", "hr", "blockquote", "table"}
 VOID_TAGS = {"br", "hr"}
-DROP_CONTENT = {"script", "style", "head", "title", "iframe", "object", "noscript", "template"}
+# label : case à cocher d'une liste de tâches (Tiptap), dont le libellé caché ne doit pas devenir du texte
+DROP_CONTENT = {"script", "style", "head", "title", "iframe", "object", "noscript", "template", "label"}
 STYLE_PROPS = {"color", "background-color", "font-weight", "font-style", "text-decoration", "font-size",
                "text-align", "margin-left", "padding-left", "list-style-type"}
 
@@ -35,13 +36,34 @@ _PH_RX = re.compile("|".join(f"(?P<{k}>{v})" for k, v in PLACEHOLDERS.items()), 
 # gardé dans le nœud texte (même longueur qu'un « \n », donc positions inchangées), rendu en <br />.
 LINE_SEP = "\u2028"
 # Mise en avant DANS un emplacement rempli (ex. la question de relance d'un recruteur) : marqueurs invisibles
-# (1 caractère chacun, positions inchangées) rendus en <span> noir et gras ; absents du texte brut.
+# (1 caractère chacun, positions inchangées) rendus en <span> gras de la couleur du texte ; absents du texte brut.
 EMPH_START, EMPH_END = "\ue000", "\ue001"
-EMPH_STYLE = "color:#000000;font-weight:700"
+EMPH_STYLE = "color:var(--foreground);font-weight:700"   # noir sur Google Docs, clair dans un CAD sombre
 
 
 def emphasize(text: str) -> str:
     return f"{EMPH_START}{text}{EMPH_END}"
+
+
+# Couleurs « par variable » : les éditeurs Tiptap (ex. un CAD de serveur) écrivent « color: var(--hue-blue) »,
+# variable qui n'existe que sur leur site. Ailleurs (Scribo, Google Docs, fichier) la couleur serait perdue :
+# la trame garde la variable (recollée telle quelle dans l'éditeur d'origine, elle suit son thème) et on
+# fournit ces valeurs-ci, relevées sur un tel éditeur en thème clair (lisibles sur fond blanc).
+# Mêmes valeurs dans style.css (.doc-paper) ; un test vérifie qu'elles concordent.
+VAR_COLORS = {"hue-red": "#ab2121", "hue-orange": "#9d3a10", "hue-amber": "#91460d", "hue-green": "#06684c",
+              "hue-blue": "#2252c3", "hue-violet": "#7d2ac5", "hue-pink": "#a71e58", "hue-teal": "#116660",
+              "muted-foreground": "#525c6e", "foreground": "#000000"}
+_VAR_RX = re.compile(r"var\(\s*--([\w-]+)\s*(?:,\s*([^)]*))?\)")
+
+
+def css_variables() -> str:
+    """Déclarations CSS des couleurs par variable (pour un document HTML autonome)."""
+    return ";".join(f"--{k}:{v}" for k, v in VAR_COLORS.items())
+
+
+def fixed_colors(doc: str) -> str:
+    """Remplace var(--…) par la couleur réelle (Google Docs et Word ignorent les variables CSS)."""
+    return _VAR_RX.sub(lambda m: VAR_COLORS.get(m.group(1)) or (m.group(2) or "").strip() or m.group(0), doc)
 
 
 def _strip_marks(s: str) -> str:

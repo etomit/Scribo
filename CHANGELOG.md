@@ -2,6 +2,26 @@
 
 Scribo se met à jour tout seul au lancement (si Internet répond). Voici ce qui a changé à chaque version.
 
+## 1.4.0 — 27 novembre 2026
+**Entretiens** (corrigés après un entretien réel de 23 min)
+- **Relances** : elles étaient presque toutes perdues. L'IA indique seulement où chaque question de la trame a
+  été posée ; Scribo range ensuite lui-même la réponse du candidat et chaque relance (« matricule - question : »
+  en gras, puis la réponse). Les « ok », « très bien » des recruteurs et les échanges hors entretien (organisation,
+  formulaire…) ne sont plus recopiés.
+- Mots coupés entre deux personnes remis à leur place (« … de moi. Je » / « pense qu'on… »), « j 'ai » recollé.
+- **Couleurs du CAD** conservées : dans Scribo, pour Google Docs, et en recollant dans le CAD (bouton
+  « Copier pour le CAD »). Relances en gras de la couleur du texte (lisibles en thème sombre).
+
+**Voix superposées** : quand deux personnes parlent en même temps, Scribo ne crée plus un intervenant de plus ;
+le passage revient à la personne reconnue dont la voix est la plus proche, et un bout de phrase coupé revient à
+celui qui parlait.
+
+**Correction** : la relecture par l'IA recopiait parfois « Candidat — Nom : » dans le texte.
+
+**Traitement beaucoup plus rapide si le jeu reste ouvert** : la transcription saturait la mémoire de la carte
+graphique et devenait 15 à 20 fois plus lente (22 min de traitement pour un entretien de 23 min). Elle s'adapte
+maintenant à la mémoire libre : 27 à 38 s au lieu de 17 min pour la même piste.
+
 ## 1.3.1 — 27 novembre 2026
 **Corrections**
 - Certains nombres prononcés après un code (« dix-sept cents… ») faisaient échouer le traitement de la réunion.

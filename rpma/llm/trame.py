@@ -16,7 +16,7 @@ from __future__ import annotations
 import logging
 import re
 
-from ..trame_html import Slot, Trame, emphasize
+from ..trame_html import EMPH_END, Slot, Trame, emphasize
 from .client import OllamaClient, estimate_tokens
 from .summarizer import fmt_ts, split_segments
 
@@ -27,18 +27,18 @@ CONSIGNES_QUESTIONS = """- Personnalise les questions à partir du profil fourni
 - Creuse les zones floues du profil."""
 
 
-CONSIGNES_REPONSES = """- Les réponses sont recopiées MOT POUR MOT depuis la transcription, hésitations comprises (« euh », « … »,
-  répétitions) : tu n'écris aucun texte, tu indiques seulement les NUMÉROS des passages [n°] qui vont dans chaque
-  emplacement. Ne résume pas, ne reformule pas. Un passage plein d'hésitations reste une réponse : garde-le.
-- « reponse » : les passages du CANDIDAT qui répondent à la question, dans l'ordre.
-- RELANCES : pendant une réponse, les recruteurs posent souvent des questions complémentaires (« vous pouvez
-  préciser ? », « et pourquoi ? »). Tant qu'on reste sur le sujet de la question, ce n'est PAS la question
-  suivante : mets-les dans « relances » de la MÊME question (« question » = passage du recruteur qui relance,
-  « reponse » = passages du candidat qui y répondent). Elles seront écrites « matricule - relance : » puis la
-  réponse à la ligne. On ne passe à la question suivante de la trame que lorsque son sujet est abordé.
-- Emplacement de question non préparée (questions supplémentaires…) : « question » = le passage du recruteur
-  qui pose une question qui ne figure nulle part ailleurs dans la trame ; sinon rien.
-- Question prévue mais pas posée : listes vides (le document affichera « Question non posée. »)."""
+CONSIGNES_REPONSES = """- Tu ne recopies rien : pour chaque emplacement, tu donnes le NUMÉRO du passage [n°] où un recruteur POSE
+  la question correspondante (le début de la question, même reformulée ou posée dans un autre ordre).
+- Le programme recopie ensuite lui-même, MOT POUR MOT, tout ce qui suit jusqu'à la question suivante de la trame :
+  la réponse du candidat, et les RELANCES des recruteurs (questions complémentaires sur le même sujet :
+  « pourquoi ? », « vous pouvez préciser ? ») avec la réponse du candidat à chacune.
+- Une relance n'est donc PAS une question de la trame : ne la donne jamais comme question d'un autre emplacement.
+  On ne passe à la question suivante que lorsque son sujet est abordé.
+- Emplacement de question non préparée (questions supplémentaires…) : le passage du recruteur qui pose une question
+  qui ne figure nulle part ailleurs dans la trame ; sinon rien.
+- Question prévue mais pas posée : rien (le document affichera « Question non posée. »).
+- « hors_sujet » : les passages qui ne font pas partie de l'entretien (échange entre recruteurs, organisation,
+  souci technique, arrivée d'une autre personne) : ils ne seront pas recopiés."""
 
 
 REGLES = """Règles impératives :
@@ -63,13 +63,11 @@ def questions_system(t) -> str:
 
 def answers_system(t) -> str:
     return (_head(t) + "\nAPRÈS l'entretien, tu lis sa transcription (passages numérotés [n°]) et tu indiques, pour chaque "
-            "emplacement de la trame, quels passages y vont. Les questions peuvent avoir été reformulées, posées dans un "
-            "autre ordre ou complétées par des relances : retrouve-les par le sens.\n"
+            "emplacement de la trame, où la question a été posée.\n"
             "Il y a UN SEUL candidat (désigné « Candidat » dans la transcription) ; toutes les autres personnes sont des "
             "recruteurs (un ou plusieurs).\n" + (t.consignes_reponses or CONSIGNES_REPONSES)
-            + "\nRéponds en JSON : {\"elements\": [{\"n\": <emplacement>, \"question\": [n°…], \"reponse\": [n°…], "
-            "\"relances\": [{\"question\": n°, \"reponse\": [n°…]}]}]}. N'utilise que des numéros présents dans la "
-            "transcription ; un passage ne va qu'à un seul endroit."
+            + "\nRéponds en JSON : {\"elements\": [{\"n\": <emplacement>, \"question\": [n°]}], \"hors_sujet\": [n°…]}. "
+            "N'utilise que des numéros présents dans la transcription."
             + ("\n" + t.consignes if t.consignes else ""))
 
 
@@ -164,76 +162,212 @@ def speaker_tag(seg: dict) -> str:
 
 def _links_schema(numbers: list[int]) -> dict:
     ids = {"type": "array", "items": {"type": "integer"}}
-    return {"type": "object", "properties": {"elements": {"type": "array", "items": {"type": "object", "properties": {
-        "n": {"type": "integer", "enum": numbers}, "question": ids, "reponse": ids,
-        "relances": {"type": "array", "items": {"type": "object", "properties": {
-            "question": {"type": "integer"}, "reponse": ids}, "required": ["question", "reponse"]}}},
-        "required": ["n", "reponse"]}}}, "required": ["elements"]}
+    return {"type": "object", "properties": {
+        "elements": {"type": "array", "items": {"type": "object", "properties": {
+            "n": {"type": "integer", "enum": numbers}, "question": ids}, "required": ["n", "question"]}},
+        "hors_sujet": ids}, "required": ["elements"]}
+
+
+_TERMINAL = (".", "?", "!", "…", "...")
+
+
+def _join(parts: list[str]) -> str:
+    """Recolle des passages : pas d'espace devant une élision coupée (« j » + « 'ai » -> « j'ai »)."""
+    out = ""
+    for p in parts:
+        p = p.strip()
+        if not p:
+            continue
+        if out and not p.startswith(("'", "’")):
+            out += " "
+        out += p
+    return out
+
+
+def _is_relance(text: str) -> bool:
+    """Intervention d'un recruteur qui appelle une réponse : une question, ou une remarque développée.
+    « Ok, très bien », « Euh… », « je passe à la suivante » : non."""
+    n = len(text.split())
+    return n >= 3 and ("?" in text or n >= 15)
+
+
+# Retouches aux jointures entre deux personnes : Whisper horodate mal les premiers et derniers mots d'un tour,
+# qui se retrouvent du mauvais côté (« …au-dessus de moi. Je » / « pense qu'on est… »).
+_ACK_RX = re.compile(r"(?:^|(?<=[.?!…]))\s*((?:(?:ok(?:ay)?|d'accord|très bien|parfait|super|ça marche|merci)"
+                     r"[\s,.!…]*)+)$", re.I)
+
+
+def _fragment(text: str) -> tuple[str, str]:
+    """Sépare un bout de phrase final sans ponctuation (« … de moi. Je ») : (« … de moi. », « Je »)."""
+    m = re.search(r"([.?!…])\s+(\S+(?:\s+\S+)?)$", text)
+    if not m or len(m.group(2)) > 12 or m.group(2)[-1] in ".?!…,":
+        return text, ""
+    return text[:m.end(1)], m.group(2)
+
+
+def _move_dangling(prev: str, nxt: str) -> tuple[str, str]:
+    """Le bout de phrase final de `prev` passe au début de `nxt` s'il le continue (minuscule ou élision)."""
+    head, frag = _fragment(prev)
+    if not frag or not nxt or not (nxt[0].islower() or nxt[0] in "'’"):
+        return prev, nxt
+    return head, frag + ("" if nxt[0] in "'’" else " ") + nxt
+
+
+def _tidy_answer_end(text: str) -> str:
+    """Fin d'une réponse : « Ok, très bien. » (accusé de réception d'un recruteur collé au candidat par Whisper)
+    et bout de phrase orphelin (début du tour suivant) retirés."""
+    m = _ACK_RX.search(text)
+    if m and m.start(1) > 0:
+        text = text[:m.start(1)].rstrip()
+    head, frag = _fragment(text)
+    return head if frag else text
+
+
+def _question_tail(rel: str, rep: str) -> tuple[str, str]:
+    """« …vous ferez usage dans » + « ce cas-là ? Ben, en cas… » : la fin de la question remonte dans la relance."""
+    if rel.endswith(_TERMINAL) or not rep or not rep[0].islower():
+        return rel, rep
+    m = re.match(r"([^?.!]{1,60}\?)\s*", rep)
+    if not m or len(m.group(1).split()) > 8:
+        return rel, rep
+    return rel + " " + m.group(1), rep[m.end():]
 
 
 def compose_values(links: dict[int, dict], segments: list[dict], targets: list[tuple[Slot, str]],
-                   pause_s: float = 0.0) -> tuple[dict[int, str], int]:
+                   pause_s: float = 0.0, hors_sujet: set[int] | None = None) -> tuple[dict[int, str], int]:
     """Texte de chaque emplacement, recopié MOT POUR MOT depuis la transcription.
 
-    Garde-fous : un passage n'est utilisé qu'une fois ; les réponses ne prennent que des passages du candidat (s'il a
-    été identifié), les questions et relances que des passages des recruteurs."""
+    L'IA ne donne que le passage où chaque question est posée (« repère »). Entre un repère et le repère suivant
+    (dans l'ordre de l'entretien), le programme range lui-même les passages : ceux du candidat = la réponse ; une
+    question d'un recruteur suivie d'une réponse du candidat = une RELANCE (« matricule - question : » en gras,
+    puis la réponse) ; les petites interventions des recruteurs (« ok », « très bien ») sont écartées.
+    Compatibilité : un élément sans « question » mais avec « reponse » prend sa première réponse comme repère."""
     has_cand = any(is_candidate(s) for s in segments)
-    used: set[int] = set()
+    skip = set(hors_sujet or ())
+    cand = (lambda i: is_candidate(segments[i])) if has_cand else (lambda i: True)
+    n_seg = len(segments)
 
-    def take(ids, want_candidate: bool) -> list[int]:
-        keep = []
-        for i in ids:
-            if not (0 <= i < len(segments)) or i in used:
-                continue
-            if has_cand and is_candidate(segments[i]) != want_candidate:
-                continue
-            used.add(i)
-            keep.append(i)
-        return sorted(keep)
+    def ok(i) -> bool:
+        return 0 <= i < n_seg and i not in skip
+
+    def text_of(i) -> str:
+        txt = segments[i]["text"].strip()
+        # passage du candidat juste avant un recruteur : « Ok, très bien » final = le recruteur (collé par Whisper)
+        if cand(i) and i + 1 < n_seg and not cand(i + 1):
+            m = _ACK_RX.search(txt)
+            if m and m.start(1) > 0:
+                txt = txt[:m.start(1)].rstrip()
+        return txt
 
     def words(ids) -> str:
-        out, prev = "", None
+        parts, prev = [], None
         for i in ids:
-            txt = segments[i]["text"].strip()
+            txt = text_of(i)
             if not txt:
                 continue
-            if out:
-                gap = segments[i].get("start", 0) - segments[prev].get("end", 0) if prev is not None else 0
-                if pause_s and gap >= pause_s and not out.endswith((".", "?", "!", "…", "...", ",")):
-                    out += "…"   # silence entre deux passages : hésitation
-                out += " "
-            out += txt
+            if parts and pause_s and prev is not None:
+                gap = segments[i].get("start", 0) - segments[prev].get("end", 0)
+                if gap >= pause_s and not parts[-1].endswith(_TERMINAL + (",",)) and not txt.startswith(("'", "’")):
+                    parts[-1] += "…"   # silence entre deux passages : hésitation
+            parts.append(txt)
             prev = i
-        return out
+        return _join(parts)
+
+    # 1. repères : où chaque question a été posée
+    anchor: dict[int, int] = {}
+    qids: dict[int, list[int]] = {}
+    from_reply: set[int] = set()
+    for s, _ in targets:
+        e = links.get(s.n) or {}
+        q = sorted(i for i in _ids(e.get("question") or []) if ok(i) and not (has_cand and cand(i)))
+        if q:
+            qids[s.n] = q
+            anchor[s.n] = q[0]
+        else:
+            r = sorted(i for i in _ids(e.get("reponse") or []) if ok(i))
+            if r:
+                anchor[s.n] = r[0]
+                from_reply.add(s.n)
+    # une réponse qui suit une question non préparée (« [VOTRE QUESTION] ») part du même repère
+    prev_slot = None
+    for s, _ in targets:
+        if s.genre == "reponse" and s.n not in anchor and prev_slot is not None \
+                and prev_slot.genre != "reponse" and prev_slot.n in anchor:
+            anchor[s.n] = anchor[prev_slot.n]
+        prev_slot = s
 
     vals: dict[int, str] = {}
     filled = 0
-    for s, _ in targets:          # ordre du document
-        e = links.get(s.n) or {}
-        if s.genre == "reponse":
-            lines = []
-            rep = take(_ids(e.get("reponse") or []), True)
-            if rep:
-                lines.append(words(rep))
-            for r in e.get("relances") or []:
-                if not isinstance(r, dict):
-                    continue
-                q = take(_ids(r.get("question")), False)
-                a = take(_ids(r.get("reponse") or []), True)
-                if q and a:
-                    # question du recruteur en noir et gras, réponse du candidat dans la couleur de la trame
-                    lines.append(emphasize(f"{speaker_tag(segments[q[0]])} - {words(q)} :"))
-                    lines.append(words(a))
-                elif a:
-                    lines.append(words(a))
-            if lines:
-                vals[s.n] = "\n".join(lines)
-                filled += 1
-        else:
-            q = take(_ids(e.get("question") or []), False)
-            if q:
-                vals[s.n] = words(q)
-                filled += 1
+    # questions non préparées : texte du recruteur
+    for s, _ in targets:
+        if s.genre != "reponse" and qids.get(s.n):
+            vals[s.n] = words(qids[s.n])
+            filled += 1
+
+    # 2. réponses : de chaque repère au repère suivant, dans l'ordre de l'entretien
+    answers = sorted({a: s for s, _ in reversed(targets) if s.genre == "reponse" and (a := anchor.get(s.n)) is not None}
+                     .items())
+    bounds = [a for a, _ in answers] + [n_seg]
+    ordered: list[int] = []
+    for k, (a, s) in enumerate(answers):
+        i, end = a, bounds[k + 1]
+        while s.n not in from_reply and i < end and ok(i) and not cand(i):   # la question (sur plusieurs passages)
+            i += 1
+        parts: list[list] = []                        # [« rep » | « rel », texte, matricule]
+        block: list[int] = []
+        while i < end:
+            if cand(i):
+                if ok(i):
+                    block.append(i)
+                i += 1
+                continue
+            run = []                                  # intervention d'un ou plusieurs recruteurs (hors sujet compris)
+            while i < end and not (cand(i) and ok(i)):
+                if not cand(i):
+                    run.append(i)
+                i += 1
+            reply = i < end
+            # la relance = ce que dit le DERNIER recruteur avant la réponse (pas l'« ok » d'un collègue avant lui),
+            # gardée en entier même si l'IA en a classé un morceau hors sujet ; une fin hors sujet n'en est pas une
+            if run and run[-1] in skip:
+                run = []
+            who = segments[run[-1]].get("speaker") if run else None
+            k = len(run)
+            while k > 0 and segments[run[k - 1]].get("speaker") == who:
+                k -= 1
+            run = run[k:]
+            text = words(run)
+            # relance courte dont la fin (« …dans » / « ce cas-là ? ») est restée dans la réponse du candidat
+            cut = reply and not text.endswith(_TERMINAL) and _question_tail(text, text_of(i))[0] != text
+            if reply and (_is_relance(text) or cut):
+                if block:
+                    parts.append(["rep", words(block), ""])
+                    block = []
+                parts.append(["rel", text, speaker_tag(segments[run[0]])])
+        if block:
+            parts.append(["rep", words(block), ""])
+        # jointures : bouts de phrase et fin de question du mauvais côté, accusés de réception
+        for p, nx in zip(parts, parts[1:]):
+            if p[0] == "rel" and nx[0] == "rep":
+                # bout de mot final d'une relance : à qui est-il ? (« Si » du candidat, « Très » du recruteur)
+                # impossible à dire : retiré plutôt que recollé du mauvais côté
+                p[1] = _fragment(p[1])[0]
+                p[1], nx[1] = _question_tail(p[1], nx[1])
+            elif p[0] == "rep":
+                p[1] = _tidy_answer_end(p[1])
+        lines = [emphasize(f"{tag} - {txt} :") if kind == "rel" else txt for kind, txt, tag in parts if txt.strip()]
+        if lines:
+            vals[s.n] = "\n".join(lines)
+            ordered.append(s.n)
+            filled += 1
+    for x, y in zip(ordered, ordered[1:]):
+        vals[x], vals[y] = _move_dangling(vals[x], vals[y])
+    for x in ordered:                                 # fin de chaque réponse (après les échanges entre réponses)
+        if not vals[x].endswith(EMPH_END):
+            last = vals[x].rsplit("\n", 1)
+            last[-1] = _tidy_answer_end(last[-1])
+            vals[x] = "\n".join(t for t in last if t)
+
     # emplacements vides : jamais de crochet dans le document final
     for s, _ in targets:
         if s.n in vals:
@@ -262,8 +396,10 @@ def write_answers(t, trame_html: str, segments: list[dict], llm: OllamaClient, p
     transcript = numbered_transcript(segments)
     need = estimate_tokens(sys_a + head + transcript) + 2500
     links: dict[int, dict] = {}
+    off_topic: set[int] = set()
 
     def merge(res: dict) -> None:
+        off_topic.update(_ids(res.get("hors_sujet") or []))
         for e in res.get("elements") or []:
             n = _int(e.get("n")) if isinstance(e, dict) else None
             if n not in numbers:
@@ -296,7 +432,8 @@ def write_answers(t, trame_html: str, segments: list[dict], llm: OllamaClient, p
             mode = f"morceaux ({len(groups)})"
     finally:
         llm.num_ctx = old_ctx
-    vals, remplis = compose_values(links, segments, targets, pause_s=1.0 if getattr(t, "verbatim", False) else 0.0)
+    vals, remplis = compose_values(links, segments, targets, pause_s=1.0 if getattr(t, "verbatim", False) else 0.0,
+                                  hors_sujet=off_topic)
     trame.fill(vals)
     if progress:
         progress(1.0)

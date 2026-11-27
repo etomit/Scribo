@@ -159,6 +159,14 @@ def _number_words_to_digits(text: str) -> list[str]:
     return out
 
 
+def strip_prefix(text: str, sid, speaker: str) -> str:
+    """Le LLM recopie parfois l'en-tête du segment (« [8] Candidat — Sam Rivera : Alors… ») : on le retire."""
+    text = re.sub(rf"^\[{re.escape(str(sid))}\]\s*", "", text)
+    if speaker and text.startswith(speaker):
+        text = re.sub(r"^\s*:\s*", "", text[len(speaker):])
+    return text
+
+
 def correct_segments(segments: list[dict], lex: Lexicon, llm: OllamaClient, rag=None,
                      chunk_chars: int = 2500, progress=None) -> list[dict]:
     """Corrige `segments` (liste de {"id", "speaker", "text"}) en place. Retourne le journal des corrections."""
@@ -198,7 +206,7 @@ def correct_segments(segments: list[dict], lex: Lexicon, llm: OllamaClient, rag=
             if sid not in by_id or not isinstance(c.get("texte"), str):
                 continue
             old = by_id[sid]["text"]
-            new = c["texte"].strip()
+            new = strip_prefix(c["texte"].strip(), sid, by_id[sid].get("speaker", ""))
             ok = accept_correction(old, new, known)
             journal.append({"id": sid, "avant": old, "apres": new, "raison": c.get("raison", ""), "acceptee": ok})
             if ok:
