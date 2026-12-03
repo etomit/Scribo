@@ -156,10 +156,10 @@ termes:
     categorie: procedure
     priorite: 5
 
-  # ------------------------------------------------------------ Exemples à remplacer
-  # Ajoutez ici vos produits, clients, outils internes, noms de projets…
-  - canonique: Projet Atlas
-    variantes: ["projet atlasse"]
-    definition: "Exemple : nom de projet interne"
-    categorie: unite
-    priorite: 5
+  # ------------------------------------------------------------ Vos termes
+  # Ajoutez ici vos produits, clients, outils internes, noms de projets… Exemple :
+  # - canonique: Projet Atlas
+  #   variantes: ["projet atlasse"]
+  #   definition: "Nom de projet interne"
+  #   categorie: unite
+  #   priorite: 6
