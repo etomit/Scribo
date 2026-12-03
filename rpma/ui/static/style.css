@@ -152,3 +152,11 @@ details.more { margin-top: 16px; } details.more summary { cursor: pointer; color
 .hk-panel { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); }
 .hk-input { cursor: pointer; font-weight: 600; text-align: center; }
 .hk-input.capture { outline: 2px solid var(--accent); color: var(--accent); }
+
+/* Paramètres */
+#tab-parametres h2 + h2, #tab-parametres .card h2:not(:first-child) { margin-top: 18px; }
+.licence { white-space: pre-wrap; max-height: 260px; overflow: auto; font-size: 11px; }
+.gear { border: 1px solid var(--border); background: none; color: var(--muted); font-size: 17px; line-height: 1;
+  padding: 5px 8px; border-radius: 8px; cursor: pointer; transition: transform .25s, color .15s; }
+.gear:hover { color: var(--accent); transform: rotate(45deg); }
+.gear.on { background: var(--accent-2); color: var(--accent); border-color: var(--accent-2); }

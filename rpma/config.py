@@ -43,7 +43,8 @@ DEFAULTS: dict[str, Any] = {
             "temperature": 0.2, "max_jetons_sortie": 4096, "taille_morceau": 5000, "decharger_asr": True, "keep_alive": "5m"},
     "interface": {"hote": "127.0.0.1", "port": 7860, "fenetre": True, "ouvrir_navigateur": True,
                   "raccourci_demarrer_arreter": "ctrl+alt+n", "raccourci_pause": "ctrl+alt+p",
-                  "bip": True},
+                  "bip": True, "langue": "fr", "presentiel": False, "micro_prefere": None,
+                  "application_preferee": None},
     "mises_a_jour": {"actives": True, "depot": "etomit/Scribo"},
     "performance": {"surveiller": True, "intervalle_s": 2, "priorite_basse": True, "threads_cpu": 4},
 }

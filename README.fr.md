@@ -70,8 +70,9 @@ sur votre disque. Internet ne sert qu'une fois, pour télécharger les modèles 
   s'exportent et se partagent.
 - 🔒 **Consentement intégré** : Scribo vous demande de confirmer que les participants sont prévenus avant chaque
   enregistrement, et chaque compte rendu rappelle de relire le texte de l'IA.
-- ⌨ **Raccourcis clavier globaux** (démarrer, pause, arrêter), actifs même dans une autre application. Thème clair,
-  sombre ou comme Windows. Mises à jour automatiques.
+- ⚙ **Paramètres réunis** : langue de l'interface (français / anglais), thème, type de réunion par défaut, micro et
+  application préférés, modèle par défaut, raccourcis clavier globaux (démarrer, pause, arrêter depuis n'importe
+  quelle application), mises à jour automatiques.
 
 <p align="center">
   <img src="images/1-enregistrement.png" alt="Enregistrement d'une réunion Microsoft Teams" width="900">
@@ -117,6 +118,10 @@ Désinstallation : *Paramètres Windows › Applications › Scribo*.
 <p align="center">
   <img src="images/3-modeles.png" alt="Onglet Modèles" width="440">
   <img src="images/4-participants.png" alt="Participants et inscription des voix" width="440">
+</p>
+
+<p align="center">
+  <img src="images/7-parametres.png" alt="Paramètres : langue, thème, valeurs par défaut, raccourcis, à propos" width="700">
 </p>
 
 ## Configuration requise

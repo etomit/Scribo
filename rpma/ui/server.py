@@ -47,7 +47,8 @@ def create_app(services: Services) -> FastAPI:
             response.headers["Cache-Control"] = "no-store"
         return response
     s = services
-    state = {"consent": False, "presentiel": False}   # presentiel : dernier type de réunion choisi
+    # presentiel : dernier type de réunion choisi (au départ : celui des Paramètres)
+    state = {"consent": False, "presentiel": bool(s.cfg.interface.get("presentiel", False))}
     lock = threading.Lock()
 
     # ------------------------------------------------------------------ helpers
@@ -161,8 +162,10 @@ def create_app(services: Services) -> FastAPI:
     def sources():
         from ..audio.processes import list_targets
 
-        out = {"micros": [], "cibles": [], "cible_defaut": s.cfg.audio.application.cible,
-               "micro_defaut": s.cfg.audio.micro.peripherique}
+        prefs = s.cfg.interface
+        out = {"micros": [], "cibles": [], "cible_defaut": prefs.get("application_preferee") or s.cfg.audio.application.cible,
+               "micro_defaut": prefs.get("micro_prefere") or s.cfg.audio.micro.peripherique,
+               "presentiel_defaut": bool(prefs.get("presentiel", False))}
         try:
             from ..audio.mic import list_input_devices
 
@@ -656,6 +659,54 @@ def create_app(services: Services) -> FastAPI:
         restart_hotkeys()
         time.sleep(0.4)  # le temps que Windows accepte (ou refuse) les nouveaux raccourcis
         return {"demarrer_arreter": start, "pause": pause, "erreurs": list(app.state.hotkeys.errors)}
+
+    # ------------------------------------------------------------------ paramètres
+    @app.get("/api/parametres")
+    def parametres():
+        i, cfg = s.cfg.interface, s.cfg
+        return {"langue": i.get("langue", "fr"), "presentiel": bool(i.get("presentiel", False)),
+                "micro_prefere": i.get("micro_prefere") or "", "application_preferee": i.get("application_preferee") or "",
+                "modele_defaut": cfg.general.get("modele_defaut"), "maj_actives": bool(cfg.mises_a_jour.get("actives", True)),
+                "profils": {k: p.get("libelle", k) for k, p in dict(cfg.audio.application.profils).items()},
+                "version": __version__, "asr": cfg.asr.modele_final, "llm": cfg.llm.modele,
+                "dossier_reunions": str(s.meetings_dir)}
+
+    @app.put("/api/parametres")
+    def parametres_save(body: dict = Body(...)):
+        """Enregistre les préférences dans config.yaml (commentaires conservés) et les applique tout de suite."""
+        import json as _json
+
+        values: dict = {}
+        if "langue" in body:
+            if body["langue"] not in ("fr", "en"):
+                raise HTTPException(400, "Langue inconnue")
+            values["langue"] = body["langue"]
+        if "presentiel" in body:
+            values["presentiel"] = bool(body["presentiel"])
+            state["presentiel"] = values["presentiel"]
+        for k in ("micro_prefere", "application_preferee"):
+            if k in body:
+                values[k] = str(body[k]).strip() or None
+        if "application_preferee" in values and values["application_preferee"] \
+                and values["application_preferee"] not in dict(s.cfg.audio.application.profils):
+            raise HTTPException(400, "Application inconnue")
+        if values:
+            yaml_vals = {k: ("null" if v is None else ("true" if v is True else "false" if v is False else _json.dumps(v)))
+                         for k, v in values.items()}
+            if not write_config_values(s.cfg.root, "interface", yaml_vals):
+                raise HTTPException(500, "Section « interface » absente de config.yaml")
+            s.cfg["interface"].update(values)
+        if "maj_actives" in body:
+            on = bool(body["maj_actives"])
+            if not write_config_values(s.cfg.root, "mises_a_jour", {"actives": "true" if on else "false"}):
+                raise HTTPException(500, "Section « mises_a_jour » absente de config.yaml")
+            s.cfg["mises_a_jour"]["actives"] = on
+        return parametres()
+
+    @app.get("/api/licence", response_class=PlainTextResponse)
+    def licence():
+        p = s.cfg.root / "LICENSE"
+        return p.read_text(encoding="utf-8") if p.exists() else "MIT License — © etomit"
 
     @app.post("/api/consentement")
     def consent(body: dict = Body(...)):

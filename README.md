@@ -66,8 +66,8 @@ is only used once, to download the AI models, and then to check for updates (whi
   filled in word for word… You see the exact prompt sent to the AI, and you can export and share templates.
 - 🔒 **Consent built in**: Scribo asks you to confirm that participants were told before each recording, and every
   report reminds readers to review the AI output.
-- ⌨ **Global hotkeys** (start, pause, stop) that work while another app has focus. Light, dark or system theme.
-  Automatic updates.
+- ⚙ **Settings in one place**: interface language (English / French), theme, default meeting type, preferred
+  microphone and app, default template, global hotkeys (start, pause, stop from any app), automatic updates.
 
 <p align="center">
   <img src="images/1-enregistrement.png" alt="Recording a Microsoft Teams meeting" width="900">
@@ -114,6 +114,10 @@ Uninstall: *Windows Settings › Apps › Scribo*.
   <img src="images/4-participants.png" alt="Participants and voice enrollment" width="440">
 </p>
 
+<p align="center">
+  <img src="images/7-parametres.png" alt="Settings: language, theme, defaults, hotkeys, about" width="700">
+</p>
+
 ## Requirements
 
 | | Minimum | Recommended |
@@ -128,8 +132,9 @@ Uninstall: *Windows Settings › Apps › Scribo*.
 Reference: with an RTX 4080 SUPER, a one-hour meeting is processed in 4 to 5 minutes.
 An **NVIDIA** graphics card is required for the desktop app.
 
-**Language:** the interface and the generated minutes are in **French** today. English UI and reports are on the
-roadmap: contributions welcome!
+**Language:** the interface is available in **English or French** (*Settings* tab). Transcripts follow the
+language spoken, but the minutes are written in **French** today: English reports are on the roadmap,
+contributions welcome!
 
 ## Privacy and consent
 

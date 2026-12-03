@@ -2,6 +2,13 @@
 
 Scribo se met à jour tout seul au lancement (si Internet répond). Voici ce qui a changé à chaque version.
 
+## 1.4.3 — 3 décembre 2026
+**Paramètres** (roue crantée à droite de la bannière)
+- Langue de l'interface : français ou anglais (bascule immédiate).
+- Thème, type de réunion par défaut (en ligne / présentiel), micro et application préférés, modèle de compte
+  rendu par défaut, mises à jour automatiques.
+- Raccourcis clavier modifiables au même endroit ; « À propos » : version, modèles d'IA, licence MIT.
+
 ## 1.4.2 — 3 décembre 2026
 **Réunions en présentiel**
 - Nouveau choix « Type de réunion » : *En ligne* (micro + application, comme avant) ou *En présentiel* (micro

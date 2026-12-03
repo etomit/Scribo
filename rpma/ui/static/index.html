@@ -20,9 +20,10 @@
     <button data-tab="documents">Documents</button>
   </nav>
   <div class="theme-switch" role="group" aria-label="Thème">
-    <button data-theme-set="light" title="Thème clair">☀</button><button data-theme-set="dark" title="Thème sombre">☾</button><button data-theme-set="system" title="Comme Windows">⚙</button>
+    <button data-theme-set="light" title="Thème clair">☀</button><button data-theme-set="dark" title="Thème sombre">☾</button><button data-theme-set="system" title="Comme Windows">A</button>
   </div>
   <div id="pill" class="pill">prêt</div>
+  <button id="btn-settings" class="gear" title="Paramètres" aria-label="Paramètres">⚙</button>
 </header>
 
 <div id="maj-banner" class="maj-banner hidden"></div>
@@ -63,14 +64,6 @@
         <button id="btn-stop" class="danger" disabled>■ Arrêter</button>
       </div>
       <div class="row hk-line"><p class="muted small" id="hotkeys"></p><button id="hk-edit" class="ghost small-btn">Modifier</button></div>
-      <div id="hk-panel" class="hk-panel hidden">
-        <div class="grid2">
-          <label>Démarrer / arrêter<input id="hk-start" class="hk-input" readonly></label>
-          <label>Pause / reprise<input id="hk-pause" class="hk-input" readonly></label>
-        </div>
-        <p class="small muted">Cliquez dans un champ puis appuyez sur la combinaison voulue (ex. Ctrl+Alt+N).</p>
-        <div class="row buttons"><button id="hk-save" class="primary">Enregistrer</button><button id="hk-cancel" class="ghost">Annuler</button><span id="hk-msg" class="small"></span></div>
-      </div>
     </div>
     <div class="card">
       <h2>État</h2>
@@ -79,7 +72,7 @@
       <div class="kv" id="kv-app"><span>Application</span><div class="vu"><div id="vu-application"></div></div></div>
       <div class="kv"><span>Source</span><span id="st-source" class="small">—</span></div>
       <div class="kv"><span>CPU outil / GPU</span><span id="st-perf" class="small">—</span></div>
-      <div class="kv"><span>Modèles</span><span id="st-models" class="small">—</span></div>
+      <div class="kv"><span>Modèles d'IA</span><span id="st-models" class="small">—</span></div>
       <div class="kv"><span>Ce PC</span><span id="st-pc" class="small">—</span></div>
       <div id="alerte" class="alerte hidden"></div>
       <div class="progress hidden" id="prog"><div id="prog-bar"></div><span id="prog-txt"></span></div>
@@ -166,7 +159,7 @@
   <div class="grid-side">
     <div class="card">
       <h2>Tester la correction</h2>
-      <textarea id="lx-test" rows="4">Le lspidi a reçu un dix-treize à Vespouchi, je passe 17.</textarea>
+      <textarea id="lx-test" rows="4">Les ka pé i du codire sont validés, on vérifie le r g p d avec le dé pé o.</textarea>
       <button id="lx-run">Tester</button>
       <div id="lx-out" class="small"></div>
       <details><summary class="small">Prompt Whisper généré</summary><pre id="lx-prompt" class="small"></pre></details>
@@ -188,8 +181,47 @@
     <p id="doc-msg" class="small"></p>
   </div>
 </section>
+
+<!-- ============================================================ PARAMÈTRES -->
+<section id="tab-parametres" class="tab">
+  <div class="grid2">
+    <div class="card">
+      <h2>Général</h2>
+      <label>Langue de l'interface<select id="p-langue"><option value="fr">Français</option><option value="en">English</option></select></label>
+      <label>Thème<select id="p-theme"><option value="system">Comme Windows</option><option value="light">Clair</option><option value="dark">Sombre</option></select></label>
+      <label class="check"><input type="checkbox" id="p-maj"> Mises à jour automatiques</label>
+      <h2>Réunion par défaut</h2>
+      <label>Type de réunion<select id="p-mode"><option value="ligne">En ligne</option><option value="presentiel">En présentiel</option></select></label>
+      <label>Micro préféré<select id="p-micro"></select></label>
+      <label>Application préférée<select id="p-cible"></select></label>
+      <label>Compte rendu par défaut<select id="p-modele"></select></label>
+      <p id="p-msg" class="small muted"></p>
+    </div>
+    <div class="card">
+      <h2>Raccourcis clavier</h2>
+      <div id="hk-panel" class="hk-panel">
+        <div class="grid2">
+          <label>Démarrer / arrêter<input id="hk-start" class="hk-input" readonly></label>
+          <label>Pause / reprise<input id="hk-pause" class="hk-input" readonly></label>
+        </div>
+        <p class="small muted">Cliquez dans un champ puis appuyez sur la combinaison voulue.</p>
+        <div class="row buttons"><button id="hk-save" class="primary">Enregistrer</button><button id="hk-cancel" class="ghost">Annuler</button><span id="hk-msg" class="small"></span></div>
+      </div>
+      <h2>À propos</h2>
+      <div class="kv"><span>Version</span><b id="p-version">—</b></div>
+      <div class="kv"><span>Transcription</span><span id="p-asr" class="small">—</span></div>
+      <div class="kv"><span>IA locale</span><span id="p-llm" class="small">—</span></div>
+      <div class="kv"><span>Données</span><span class="small">100 % locales</span></div>
+      <p class="small"><a href="https://github.com/etomit/Scribo" target="_blank" rel="noopener">GitHub</a> ·
+        <a href="https://github.com/etomit/Scribo/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Nouveautés</a> ·
+        <span>Licence MIT © etomit</span></p>
+      <details class="more"><summary>Licence</summary><pre id="p-licence" class="small licence"></pre></details>
+    </div>
+  </div>
+</section>
 </main>
 
+<script src="/static/i18n.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>

@@ -28,16 +28,22 @@ function applyTheme(mode) {
   else delete document.documentElement.dataset.theme;
   try { localStorage.setItem("theme", mode); } catch (e) { /* stockage indisponible : thème pour cette session */ }
   document.querySelectorAll("[data-theme-set]").forEach((b) => b.classList.toggle("on", b.dataset.themeSet === mode));
+  const sel = document.getElementById("p-theme"); if (sel) sel.value = mode || "system";
 }
 document.querySelectorAll("[data-theme-set]").forEach((b) => b.onclick = () => applyTheme(b.dataset.themeSet));
 applyTheme((() => { try { return localStorage.getItem("theme") || "system"; } catch (e) { return "system"; } })());
 
 // ------------------------------------------------------------------ onglets
-document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => {
-  document.querySelectorAll("nav button").forEach((x) => x.classList.toggle("active", x === b));
-  document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.id === "tab-" + b.dataset.tab));
-  ({ historique: loadMeetings, agents: loadAgents, modeles: loadTemplates, lexique: loadLexique, documents: loadDocs }[b.dataset.tab] || (() => {}))();
-}));
+function showTab(name) {
+  document.querySelectorAll("nav button").forEach((x) => x.classList.toggle("active", x.dataset.tab === name));
+  document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.id === "tab-" + name));
+  $("#btn-settings").classList.toggle("on", name === "parametres");
+  ({ historique: loadMeetings, agents: loadAgents, modeles: loadTemplates, lexique: loadLexique, documents: loadDocs,
+     parametres: loadSettings }[name] || (() => {}))();
+}
+document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
+// roue crantée (à droite de la bannière) : Paramètres ; un second clic revient à la réunion
+$("#btn-settings").onclick = () => showTab($("#btn-settings").classList.contains("on") ? "reunion" : "parametres");
 
 // ------------------------------------------------------------------ sources & état
 async function loadSources() {
@@ -48,6 +54,8 @@ async function loadSources() {
   const cib = $("#sel-cible");
   cib.innerHTML = s.cibles.map((c) => `<option value="${esc(c.key)}" ${c.key === s.cible_defaut ? "selected" : ""}>${esc(c.label)}${c.has_audio ? " 🔊" : ""}</option>`).join("");
   if (s.erreur_micro) log("Micro : " + s.erreur_micro, true);
+  if (!modeTouched) { $("#sel-mode").value = s.presentiel_defaut ? "presentiel" : "ligne"; applyMode(); }
+  return s;
 }
 $("#btn-refresh").onclick = loadSources;
 
@@ -60,10 +68,9 @@ function applyMode() {
   $("#lbl-micro").textContent = room ? "Micro de la salle" : "Micro (piste « moi »)";
   $("#kv-app").classList.toggle("hidden", room);
   if (room) $("#en-source").value = "micro";   // en salle, les voix s'inscrivent au micro
-  try { localStorage.setItem("mode-reunion", $("#sel-mode").value); } catch (e) { /* stockage indisponible */ }
 }
-$("#sel-mode").onchange = applyMode;
-try { const m = localStorage.getItem("mode-reunion"); if (m) $("#sel-mode").value = m; } catch (e) {}
+let modeTouched = false;   // type choisi à la main pour cette réunion : la préférence ne l'écrase plus
+$("#sel-mode").onchange = () => { modeTouched = true; applyMode(); };
 applyMode();
 
 function setState(st) {
@@ -105,13 +112,21 @@ function keySpec(e) {
   return { mods, key: k };
 }
 async function hkSuspend(on) { try { await api("/api/raccourcis/suspendre", { method: "POST", json: { suspendre: on } }); } catch (e) { /* hors Windows */ } }
+let hkSuspended = false;   // raccourcis en veille pendant la saisie (sinon la combinaison actuelle les déclencherait)
+async function hkLoad() {
+  const r = await api("/api/raccourcis");
+  $("#hk-start").dataset.spec = r.demarrer_arreter; $("#hk-start").value = prettyKey(r.demarrer_arreter);
+  $("#hk-pause").dataset.spec = r.pause; $("#hk-pause").value = prettyKey(r.pause);
+  $("#hk-msg").textContent = "";
+}
 function hkClose(resume) {
-  $("#hk-panel").classList.add("hidden");
   document.querySelectorAll(".hk-input").forEach((i) => i.classList.remove("capture"));
-  if (resume) hkSuspend(false);
+  if (resume && hkSuspended) hkSuspend(false);
+  hkSuspended = false;
 }
 document.querySelectorAll(".hk-input").forEach((inp) => {
-  inp.onfocus = () => { inp.classList.add("capture"); inp.dataset.prev = inp.dataset.spec || ""; inp.value = "Appuyez sur la combinaison…"; };
+  inp.onfocus = () => { if (!hkSuspended) { hkSuspended = true; hkSuspend(true); }
+    inp.classList.add("capture"); inp.dataset.prev = inp.dataset.spec || ""; inp.value = "Appuyez sur la combinaison…"; };
   inp.onblur = () => { inp.classList.remove("capture"); if (!inp.dataset.spec || inp.value.startsWith("Appuyez")) { inp.dataset.spec = inp.dataset.prev || ""; inp.value = prettyKey(inp.dataset.spec); } };
   inp.onkeydown = (e) => {
     e.preventDefault(); e.stopPropagation();
@@ -124,15 +139,8 @@ document.querySelectorAll(".hk-input").forEach((inp) => {
     inp.blur();
   };
 });
-$("#hk-edit").onclick = async () => {
-  const r = await api("/api/raccourcis");
-  $("#hk-start").dataset.spec = r.demarrer_arreter; $("#hk-start").value = prettyKey(r.demarrer_arreter);
-  $("#hk-pause").dataset.spec = r.pause; $("#hk-pause").value = prettyKey(r.pause);
-  $("#hk-msg").textContent = "";
-  $("#hk-panel").classList.remove("hidden");
-  await hkSuspend(true);   // sinon taper la combinaison actuelle déclencherait l'enregistrement
-};
-$("#hk-cancel").onclick = () => hkClose(true);
+$("#hk-edit").onclick = () => showTab("parametres");
+$("#hk-cancel").onclick = () => { hkClose(true); hkLoad(); };
 $("#hk-save").onclick = async () => {
   try {
     const r = await api("/api/raccourcis", { method: "PUT", json: { demarrer_arreter: $("#hk-start").dataset.spec, pause: $("#hk-pause").dataset.spec } });
@@ -672,6 +680,49 @@ $("#prep-clear").onclick = async () => {
   if (!confirm("Effacer la préparation en cours ?")) return;
   await api("/api/preparation", { method: "DELETE" }); $("#prep-fiche").value = ""; $("#prep-nom").value = ""; updatePrepCard();
 };
+
+// ------------------------------------------------------------------ paramètres
+async function saveSetting(json) {
+  try { await api("/api/parametres", { method: "PUT", json }); $("#p-msg").textContent = "✔ Enregistré"; }
+  catch (e) { $("#p-msg").textContent = "✖ " + e.message; }
+  setTimeout(() => { $("#p-msg").textContent = ""; }, 2500);
+}
+async function loadSettings() {
+  const [p, src] = await Promise.all([api("/api/parametres"), api("/api/sources").catch(() => ({ micros: [] }))]);
+  $("#p-langue").value = p.langue;
+  $("#p-maj").checked = p.maj_actives;
+  $("#p-mode").value = p.presentiel ? "presentiel" : "ligne";
+  const mics = [...new Set(src.micros.map((m) => m.name))];
+  if (p.micro_prefere && !mics.includes(p.micro_prefere)) mics.push(p.micro_prefere);
+  $("#p-micro").innerHTML = `<option value="">Micro par défaut de Windows</option>` +
+    mics.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join("");
+  $("#p-micro").value = p.micro_prefere || "";
+  $("#p-cible").innerHTML = `<option value="">—</option>` +
+    Object.entries(p.profils).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join("");
+  $("#p-cible").value = p.application_preferee || "";
+  fillTemplateSelect($("#p-modele"), TPL.defaut);
+  $("#p-version").textContent = "v" + p.version;
+  $("#p-asr").textContent = "Whisper " + p.asr;
+  $("#p-llm").textContent = "Ollama · " + p.llm;
+  if (!$("#p-licence").textContent) $("#p-licence").textContent = await api("/api/licence");
+  hkLoad().catch(() => {});
+}
+$("#p-langue").onchange = async () => {
+  await saveSetting({ langue: $("#p-langue").value });
+  setLang($("#p-langue").value);   // toute l'interface passe dans la nouvelle langue (i18n.js)
+};
+$("#p-theme").onchange = () => applyTheme($("#p-theme").value);
+$("#p-maj").onchange = () => saveSetting({ maj_actives: $("#p-maj").checked });
+$("#p-mode").onchange = () => saveSetting({ presentiel: $("#p-mode").value === "presentiel" }).then(() => { modeTouched = false; loadSources(); });
+$("#p-micro").onchange = () => saveSetting({ micro_prefere: $("#p-micro").value }).then(loadSources);
+$("#p-cible").onchange = () => saveSetting({ application_preferee: $("#p-cible").value }).then(loadSources);
+$("#p-modele").onchange = async () => {
+  try { await api("/api/modeles/" + encodeURIComponent($("#p-modele").value) + "/defaut", { method: "POST" });
+    $("#p-msg").textContent = "✔ Enregistré"; await refreshTemplates(); }
+  catch (e) { $("#p-msg").textContent = "✖ " + e.message; }
+};
+// langue enregistrée dans config.yaml (i18n.js a déjà appliqué celle mémorisée par le navigateur, pour l'affichage immédiat)
+api("/api/parametres").then((p) => setLang(p.langue)).catch(() => {});
 
 refreshTemplates().then(() => updatePrepCard()).catch((e) => log("Modèles : " + e.message, true));
 loadSources().catch(logErr);

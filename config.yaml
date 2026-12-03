@@ -143,6 +143,12 @@ interface:
   raccourci_pause: ctrl+alt+p
   # Bip de confirmation des raccourcis (utile quand Scribo est en arrière-plan)
   bip: true
+  # Préférences (modifiables dans l'onglet « Paramètres ») : langue de l'interface (fr | en), type de réunion
+  # par défaut (false = en ligne, true = présentiel), micro et application préférés (null = réglages audio ci-dessus)
+  langue: fr
+  presentiel: false
+  micro_prefere: null
+  application_preferee: null
 
 # -----------------------------------------------------------------------------
 performance:
