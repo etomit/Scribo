@@ -14,7 +14,7 @@
   <nav>
     <button data-tab="reunion" class="active">Réunion</button>
     <button data-tab="historique">Réunions passées</button>
-    <button data-tab="agents">Agents &amp; voix</button>
+    <button data-tab="agents">Participants &amp; voix</button>
     <button data-tab="modeles">Modèles</button>
     <button data-tab="lexique">Lexique</button>
     <button data-tab="documents">Documents</button>
@@ -32,17 +32,25 @@
 <main>
 <!-- ============================================================ RÉUNION -->
 <section id="tab-reunion" class="tab active">
-  <div id="first-run" class="first-run hidden">Ajoutez-vous d'abord dans <b>Agents &amp; voix</b> en cochant <b>« C'est moi »</b>, puis les agents de votre service.</div>
+  <div id="first-run" class="first-run hidden">Ajoutez-vous d'abord dans <b>Participants &amp; voix</b> en cochant <b>« C'est moi »</b>, puis vos collègues.</div>
   <div class="grid2">
     <div class="card">
       <h2>Sources</h2>
-      <label>Micro (piste « moi »)
+      <label>Type de réunion
+        <select id="sel-mode">
+          <option value="ligne">En ligne (Teams, Zoom, Meet, Discord…) : micro + application</option>
+          <option value="presentiel">En présentiel (salle) : micro seul, tout le monde autour de ce PC</option>
+        </select>
+      </label>
+      <p id="presentiel-aide" class="small muted hidden">Posez le PC ou un micro de conférence au centre de la table.
+        Inscrivez la voix de chaque participant, la vôtre comprise, pour que Scribo mette les bons noms.</p>
+      <label><span id="lbl-micro">Micro (piste « moi »)</span>
         <select id="sel-micro"></select>
       </label>
-      <label>Application captée (uniquement ce processus)
+      <label id="app-box">Application captée (uniquement ce processus)
         <div class="row"><select id="sel-cible"></select><button id="btn-refresh" class="ghost" title="Actualiser">↻</button></div>
       </label>
-      <div class="row small">
+      <div class="row small" id="pistes-box">
         <label class="check"><input type="checkbox" id="chk-mic" checked> micro</label>
         <label class="check"><input type="checkbox" id="chk-app" checked> application</label>
       </div>
@@ -68,7 +76,7 @@
       <h2>État</h2>
       <div class="kv"><span>Durée</span><b id="st-duree">—</b></div>
       <div class="kv"><span>Micro</span><div class="vu"><div id="vu-micro"></div></div></div>
-      <div class="kv"><span>Application</span><div class="vu"><div id="vu-application"></div></div></div>
+      <div class="kv" id="kv-app"><span>Application</span><div class="vu"><div id="vu-application"></div></div></div>
       <div class="kv"><span>Source</span><span id="st-source" class="small">—</span></div>
       <div class="kv"><span>CPU outil / GPU</span><span id="st-perf" class="small">—</span></div>
       <div class="kv"><span>Modèles</span><span id="st-models" class="small">—</span></div>
@@ -90,7 +98,7 @@
         </div>
       </div>
       <div>
-        <div class="row"><b style="flex:1">Trame préparée</b><button id="prep-cad" class="ghost" title="Garde les couleurs d'origine de l'éditeur (CAD…)">Copier pour le CAD</button><button id="prep-copy" class="ghost">Copier pour Google Docs</button></div>
+        <div class="row"><b style="flex:1">Trame préparée</b><button id="prep-cad" class="ghost" title="Garde les couleurs d'origine du document">Copier avec la mise en forme</button><button id="prep-copy" class="ghost">Copier pour Google Docs</button></div>
         <div id="prep-doc" class="doc-paper" contenteditable="true"><p class="muted">Les questions préparées s'afficheront ici.</p></div>
       </div>
     </div>
@@ -109,22 +117,22 @@
 <section id="tab-agents" class="tab">
   <div class="grid-side">
     <div class="card">
-      <h2>Agent</h2>
+      <h2>Participant</h2>
       <input type="hidden" id="ag-orig">
-      <label>Matricule<input id="ag-mat"></label>
-      <label>Nom RP<input id="ag-nom"></label>
-      <label>Grade<input id="ag-grade" list="grades"></label>
-      <datalist id="grades"><option>Cadet</option><option>Officier I</option><option>Officier II</option><option>Officier III</option><option>Sergent I</option><option>Sergent II</option><option>Sergent III</option><option>Sergent-Chef</option><option>Lieutenant I</option><option>Lieutenant II</option><option>Capitaine</option><option>Major</option><option>Commandant</option></datalist>
-      <label>Service<input id="ag-service" value="LSPD"></label>
-      <label>Unité<input id="ag-unite" placeholder="HSP, DOA, NOOSE…"></label>
+      <label>Identifiant (initiales, n° d'employé…)<input id="ag-mat"></label>
+      <label>Nom<input id="ag-nom"></label>
+      <label>Fonction<input id="ag-grade" list="grades"></label>
+      <datalist id="grades"><option>Direction</option><option>Manager</option><option>Chef de projet</option><option>Consultant</option><option>Commercial</option><option>Développeur</option><option>RH</option><option>Client</option><option>Candidat</option></datalist>
+      <label>Service<input id="ag-service" placeholder="Direction, RH, Commercial…"></label>
+      <label>Équipe<input id="ag-unite" placeholder="Équipe produit, support…"></label>
       <label>Surnoms oraux (séparés par des virgules)<input id="ag-surnoms"></label>
       <label class="check"><input type="checkbox" id="ag-moi"> C'est moi (piste micro)</label>
       <div class="row buttons"><button id="ag-save" class="primary">Enregistrer</button><button id="ag-new" class="ghost">Nouveau</button></div>
       <hr>
       <h3>Inscrire la voix</h3>
-      <p class="small muted">10 à 30 s, agent seul.</p>
+      <p class="small muted">10 à 30 s, la personne seule.</p>
       <label>Source
-        <select id="en-source"><option value="application">Application (voix dans le jeu)</option><option value="micro">Micro (si l'agent parle sur ce PC)</option><option value="fichier">Fichier audio</option></select>
+        <select id="en-source"><option value="application">Application (voix dans la visio)</option><option value="micro">Micro (si la personne parle sur ce PC)</option><option value="fichier">Fichier audio</option></select>
       </label>
       <label>Durée (s)<input id="en-sec" type="number" value="20" min="8" max="60"></label>
       <input type="file" id="en-file" accept="audio/*" class="hidden">
@@ -132,8 +140,8 @@
       <p id="en-msg" class="small"></p>
     </div>
     <div class="card">
-      <h2>Agents connus</h2>
-      <table class="table"><thead><tr><th>Matricule</th><th>Nom</th><th>Grade</th><th>Voix</th><th></th></tr></thead><tbody id="agents"></tbody></table>
+      <h2>Participants connus</h2>
+      <table class="table"><thead><tr><th>Identifiant</th><th>Nom</th><th>Fonction</th><th>Voix</th><th></th></tr></thead><tbody id="agents"></tbody></table>
     </div>
   </div>
 </section>

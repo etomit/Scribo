@@ -58,7 +58,7 @@ RULES = """Règles impératives :
   « Intervenant N » = personne non identifiée : garde ce libellé.
 - « moment » = horodatage [HH:MM:SS] du passage concerné.
 - Une décision est un choix acté par le groupe ou un supérieur ; une tâche est une action confiée à quelqu'un.
-- Conserve les codes radio (10-13, Code 4…) et sigles (LSPD, EMS…) tels quels."""
+- Conserve les sigles, codes et noms propres du lexique tels quels."""
 
 CONTEXTE = "Tu rédiges des comptes rendus de réunions."
 

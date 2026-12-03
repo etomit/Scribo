@@ -53,6 +53,8 @@ is only used once, to download the AI models, and then to check for updates (whi
 
 - 🎙 **Records your mic and one single app.** Pick Teams, Zoom, your browser or any program: Scribo only
   captures that app (not your music, not your notifications), thanks to Windows per-process audio capture.
+- 🏢 **Online or in the room.** For in-person meetings, switch to *In person*: Scribo records the room with a
+  single microphone (laptop, USB or conference mic) and still tells the voices apart, yours included.
 - 🗣 **Knows who is speaking.** Enroll each colleague's voice once (20 seconds): every sentence then carries the
   right name. You are recognised by your own microphone track.
 - 📝 **Accurate transcription** with Whisper large-v3, boosted by a **lexicon** of your acronyms, product and client
@@ -69,6 +71,10 @@ is only used once, to download the AI models, and then to check for updates (whi
 
 <p align="center">
   <img src="images/1-enregistrement.png" alt="Recording a Microsoft Teams meeting" width="900">
+</p>
+
+<p align="center">
+  <img src="images/6-presentiel.png" alt="In-person meeting mode: one microphone for the whole room" width="700">
 </p>
 
 ## Use cases
@@ -97,8 +103,9 @@ Uninstall: *Windows Settings › Apps › Scribo*.
 
 1. **Participants & voices**: add yourself ("This is me"), then your colleagues, and record their voice
    (20 seconds each).
-2. **Meeting**: pick the app to listen to (Teams, Zoom…) and the report template, tick "I told the participants",
-   then **Start** (or `Ctrl+Alt+N` from any app).
+2. **Meeting**: choose *Online* and pick the app to listen to (Teams, Zoom…), or *In person* for a meeting in
+   the room (microphone only). Pick the report template, tick "I told the participants", then **Start**
+   (or `Ctrl+Alt+N` from any app).
 3. **Stop** at the end: Scribo transcribes, identifies voices and writes the minutes (a few minutes).
 4. **Past meetings**: review, fix a name if needed (Scribo learns the voice), then **Copy for Google Docs**.
 
@@ -150,6 +157,9 @@ Scribo assembles well-known open-source building blocks, all running on your mac
 
 **Does a bot join my Teams or Zoom call?** No. Scribo captures the audio of the app on your PC, like a headset
 would hear it. Nobody sees an extra participant, so tell them yourself.
+
+**Does it work for meetings in a physical room?** Yes: choose *In person*. Put the laptop or a conference
+microphone in the middle of the table, and enroll everyone's voice (yours too) so Scribo can name them.
 
 **Will my music or browser be recorded?** No: only the chosen app is captured, plus your microphone.
 

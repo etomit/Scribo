@@ -12,7 +12,7 @@ from ..llm.recap import render_discord
 from ..llm.summarizer import fmt_ts
 
 CONSENT = ("> ⚠️ **Rappel** : cet enregistrement n'est légitime que si tous les participants ont été prévenus "
-           "qu'ils sont enregistrés, conformément au règlement du serveur RP. Ne diffusez pas ce document "
+           "qu'ils sont enregistrés, conformément aux règles de votre organisation (RGPD, règlement intérieur). Ne diffusez pas ce document "
            "hors du cadre prévu.")
 
 

@@ -41,12 +41,12 @@ from .trame_html import Trame
 
 BUILTIN_DIR = project_root() / "modeles_prives"
 MOTEURS = {
-    "avis": "Récap : une ligne d'avis par agent",
-    "compte_rendu": "Compte rendu détaillé (résumé, décisions, tâches, par agent)",
+    "avis": "Récap : une ligne d'avis par personne",
+    "compte_rendu": "Compte rendu détaillé (résumé, décisions, tâches, par personne)",
     "parties": "Parties à rédiger + grille de critères (libre)",
     "trame": "Trame à trous : questions préparées avant, réponses écrites après (entretien)",
 }
-DEFAULT_ID = "recap_sergents"
+DEFAULT_ID = "recap_sergents"            # modèle préféré s'il existe (modèles privés), sinon repli
 FALLBACK_ID = "compte_rendu_simple"
 
 
@@ -67,7 +67,7 @@ class Template:
     consignes: str = ""                   # règles de rédaction / style
     criteres: list[str] = field(default_factory=list)       # moteur « parties » : grille d'évaluation
     parties: list[Partie] = field(default_factory=list)     # moteur « parties » : sections à écrire
-    lexique_rp: bool = True               # correction lexique RP (LSPD, codes 10…) + relecture LLM
+    lexique_rp: bool = True               # correction par le lexique métier (sigles, noms, codes) + relecture LLM
     amorce_whisper: str = ""              # 1re phrase du prompt de Whisper (contexte de la conversation)
     trame_html: str = ""                  # moteur « trame » : document à trous (HTML nettoyé)
     consignes_questions: str = ""         # moteur « trame » : comment préparer les questions

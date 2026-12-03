@@ -66,7 +66,7 @@ def reference_docs(services, fiche: str, k: int = 4) -> str:
         rag = services.rag(busy=False)
         rag.update(services.lexicon)
         hits = []
-        for q in (fiche[:1500], "Unités, habilitations, procédures et règlement du LSPD à connaître pour un candidat"):
+        for q in (fiche[:1500], "Organisation, procédures, compétences et règles internes à connaître pour un candidat"):
             hits += rag.search(q, k=k)
         rag.embedder.unload()
     except Exception as e:

@@ -55,6 +55,9 @@ sur votre disque. Internet ne sert qu'une fois, pour télécharger les modèles 
 - 🎙 **Enregistre votre micro et une seule application.** Choisissez Teams, Zoom, votre navigateur ou n'importe
   quel logiciel : Scribo ne capte que lui (ni votre musique, ni vos notifications), grâce à la capture audio par
   processus de Windows.
+- 🏢 **En ligne ou en salle.** Pour une réunion en présentiel, choisissez *En présentiel* : Scribo enregistre la
+  salle avec un seul micro (celui du PC, un micro USB ou de conférence) et sépare quand même les voix, la vôtre
+  comprise.
 - 🗣 **Sait qui parle.** Enregistrez une fois la voix de chaque collègue (20 secondes) : chaque phrase porte ensuite
   le bon nom. Vous, vous êtes reconnu par votre micro.
 - 📝 **Transcription précise** avec Whisper large-v3, renforcée par un **lexique** de vos sigles, produits et clients,
@@ -72,6 +75,10 @@ sur votre disque. Internet ne sert qu'une fois, pour télécharger les modèles 
 
 <p align="center">
   <img src="images/1-enregistrement.png" alt="Enregistrement d'une réunion Microsoft Teams" width="900">
+</p>
+
+<p align="center">
+  <img src="images/6-presentiel.png" alt="Mode présentiel : un seul micro pour toute la salle" width="700">
 </p>
 
 ## Cas d'usage
@@ -100,8 +107,9 @@ Désinstallation : *Paramètres Windows › Applications › Scribo*.
 
 1. **Participants & voix** : ajoutez-vous (« C'est moi »), puis vos collègues ; enregistrez leur voix
    (20 secondes chacun).
-2. **Réunion** : choisissez l'application à écouter (Teams, Zoom…) et le modèle de compte rendu, cochez
-   « J'ai prévenu les participants », puis **Démarrer** (ou `Ctrl+Alt+N` depuis n'importe quelle application).
+2. **Réunion** : choisissez *En ligne* et l'application à écouter (Teams, Zoom…), ou *En présentiel* pour une
+   réunion en salle (micro seul). Choisissez le modèle de compte rendu, cochez « J'ai prévenu les participants »,
+   puis **Démarrer** (ou `Ctrl+Alt+N` depuis n'importe quelle application).
 3. **Arrêtez** à la fin : Scribo transcrit, identifie les voix et rédige le compte rendu (quelques minutes).
 4. **Réunions passées** : relisez, corrigez un nom si besoin (Scribo apprend la voix), puis
    **Copier pour Google Docs**.
@@ -152,6 +160,10 @@ Scribo assemble des briques open source reconnues, qui tournent toutes sur votre
 
 **Un robot rejoint-il mon appel Teams ou Zoom ?** Non. Scribo capte le son de l'application sur votre PC, comme
 votre casque l'entend. Personne ne voit de participant en plus : prévenez-les donc vous-même.
+
+**Ça marche pour une réunion en salle ?** Oui : choisissez *En présentiel*. Posez le PC ou un micro de
+conférence au centre de la table, et inscrivez la voix de chacun (la vôtre aussi) pour que Scribo mette les
+bons noms.
 
 **Le son de ma musique ou de mon navigateur sera-t-il enregistré ?** Non : seule l'application choisie est captée,
 plus votre micro.

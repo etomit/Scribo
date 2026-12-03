@@ -31,7 +31,8 @@ class MeetingSession:
     """Une réunion : start() -> [pause()/resume()] -> stop() (lance la passe finale)."""
 
     def __init__(self, services, mic_device: str | int | None = None, target: str | None = None,
-                 title: str = "", capture_mic: bool = True, capture_app: bool = True, modele: str | None = None):
+                 title: str = "", capture_mic: bool = True, capture_app: bool = True, modele: str | None = None,
+                 presentiel: bool = False):
         self.s = services
         self.cfg = services.cfg
         self.mic_device = mic_device if mic_device not in ("", None) else self.cfg.audio.micro.peripherique
@@ -40,7 +41,9 @@ class MeetingSession:
         # modèle de compte rendu (ce que l'IA produira) : il règle aussi l'amorce Whisper et le lexique RP
         tf = getattr(services, "template_for", None)
         self.template = tf(modele) if tf else None
-        self.capture_mic, self.capture_app = capture_mic, capture_app
+        # présentiel : tout le monde parle autour de ce PC -> micro seul, voix séparées sur la piste micro
+        self.presentiel = bool(presentiel)
+        self.capture_mic, self.capture_app = (True, False) if self.presentiel else (capture_mic, capture_app)
         self.dir: Path | None = None
         self.state = "pret"   # pret | enregistrement | pause | arret | traitement | termine | erreur
         self.t0 = 0.0
@@ -49,7 +52,7 @@ class MeetingSession:
         self._mic = None
         self._app = None
         self.perf = None
-        self.app_status = ""
+        self.app_status = "Salle (micro seul)" if self.presentiel else ""
         self._paused_total = 0.0
         self._pause_t = None
         self._mic_alert_sent = False
@@ -193,7 +196,8 @@ class MeetingSession:
             "modele": self.template.id if self.template else None,
             "modele_nom": self.template.nom if self.template else None,
             "titre_date": self.started_at.strftime("%d/%m/%Y %H:%M") + (f" — {self.title}" if self.title else ""),
-            "source_application": (self._app.label if self._app else "—"), "cible": self.target,
+            "source_application": ("Salle (micro seul)" if self.presentiel else (self._app.label if self._app else "—")),
+            "cible": None if self.presentiel else self.target, "presentiel": self.presentiel,
             "pistes": list(self._tracks),
         })
         if ended:

@@ -47,7 +47,7 @@ def create_app(services: Services) -> FastAPI:
             response.headers["Cache-Control"] = "no-store"
         return response
     s = services
-    state = {"consent": False}
+    state = {"consent": False, "presentiel": False}   # presentiel : dernier type de réunion choisi
     lock = threading.Lock()
 
     # ------------------------------------------------------------------ helpers
@@ -57,13 +57,15 @@ def create_app(services: Services) -> FastAPI:
             raise HTTPException(404, "Réunion introuvable")
         return p
 
-    def start_session(micro=None, cible=None, titre="", capture_mic=True, capture_app=True, modele=None):
+    def start_session(micro=None, cible=None, titre="", capture_mic=True, capture_app=True, modele=None,
+                      presentiel=False):
         from ..meeting import MeetingSession
 
         with lock:
             if s.session is not None and s.session.state in ("enregistrement", "pause", "arret"):
                 raise HTTPException(409, "Une réunion est déjà en cours")
-            sess = MeetingSession(s, micro, cible, titre, capture_mic, capture_app, modele=modele or None)
+            sess = MeetingSession(s, micro, cible, titre, capture_mic, capture_app, modele=modele or None,
+                                  presentiel=presentiel)
             s.session = sess
         try:
             return sess.start()
@@ -179,8 +181,10 @@ def create_app(services: Services) -> FastAPI:
         if not body.get("consentement"):
             raise HTTPException(400, "Confirmez que les participants ont été prévenus de l'enregistrement.")
         state["consent"] = True
+        state["presentiel"] = bool(body.get("presentiel", False))
         d = start_session(body.get("micro"), body.get("cible"), body.get("titre", ""),
-                          body.get("micro_actif", True), body.get("application_active", True), body.get("modele"))
+                          body.get("micro_actif", True), body.get("application_active", True), body.get("modele"),
+                          bool(body.get("presentiel", False)))
         return {"reunion": d.name}
 
     @app.post("/api/reunion/pause")
@@ -257,7 +261,7 @@ def create_app(services: Services) -> FastAPI:
 
     @app.get("/api/reunions/{mid}/audio")
     def audio(mid: str):
-        """Version d'écoute MP3 (micro + jeu mélangés), créée à la demande pour les anciennes réunions."""
+        """Version d'écoute MP3 (micro + application mélangés), créée à la demande pour les anciennes réunions."""
         from ..audio.mixdown import make_mp3
 
         d = meeting_path(mid)
@@ -466,7 +470,7 @@ def create_app(services: Services) -> FastAPI:
         if isinstance(surnoms, str):
             surnoms = [x.strip() for x in surnoms.split(",") if x.strip()]
         fields = dict(matricule=str(body.get("matricule", "")), nom=body.get("nom", ""), grade=body.get("grade", ""),
-                      service=body.get("service", "LSPD"), unite=body.get("unite", ""), surnoms=surnoms,
+                      service=body.get("service", ""), unite=body.get("unite", ""), surnoms=surnoms,
                       moi=bool(body.get("moi", False)), notes=body.get("notes", ""))
         if fields["moi"]:
             for a in s.lexicon.agents:
@@ -594,7 +598,7 @@ def create_app(services: Services) -> FastAPI:
                                            "(une fois par lancement).")
             return
         try:
-            start_session()
+            start_session(presentiel=state["presentiel"])   # même type de réunion que le dernier démarrage
             bip("start")
         except Exception as e:
             bip("error")
@@ -697,7 +701,7 @@ def run(services: Services, mode: str | None = None) -> None:
             except Exception:
                 return
         if recording_in_progress(services):
-            return  # réindexation reportée à la fin de la réunion (pas de charge pendant le jeu)
+            return  # réindexation reportée à la fin de la réunion (pas de charge pendant la réunion)
         if services.cfg.rag.surveiller:
             rag = services.rag(busy=False)
             res = rag.update(services.lexicon)

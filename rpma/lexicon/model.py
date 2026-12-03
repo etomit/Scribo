@@ -65,7 +65,7 @@ class Agent:
     matricule: str
     nom: str
     grade: str = ""
-    service: str = "LSPD"
+    service: str = ""
     unite: str = ""
     surnoms: list[str] = field(default_factory=list)
     empreinte: str = ""        # chemin relatif (knowledge/voix/xxx.npy)
@@ -103,7 +103,7 @@ class Agent:
 
 
 class Lexicon:
-    """Lexique RP + agents, rechargeable à chaud."""
+    """Lexique métier + participants (« agents »), rechargeable à chaud."""
 
     def __init__(self, terms: list[Term], codes: list[RadioCode], agents: list[Agent],
                  lexique_path: Path | None = None, agents_path: Path | None = None):
@@ -112,6 +112,8 @@ class Lexicon:
         self.agents = agents
         self.lexique_path = lexique_path
         self.agents_path = agents_path
+        # Contexte libre (« Réunions d'une équipe produit SaaS… ») : clé « contexte » de lexique.yaml
+        self.contexte = ""
         self._lock = threading.RLock()
 
     # -- chargement ---------------------------------------------------------
@@ -153,14 +155,16 @@ class Lexicon:
                 matricule=str(a.get("matricule", "") or ""),
                 nom=str(a.get("nom", "") or ""),
                 grade=str(a.get("grade", "") or ""),
-                service=str(a.get("service", "LSPD") or "LSPD"),
+                service=str(a.get("service", "") or ""),
                 unite=str(a.get("unite", "") or ""),
                 surnoms=[str(s) for s in (a.get("surnoms") or [])],
                 empreinte=str(a.get("empreinte", "") or ""),
                 moi=bool(a.get("moi", False)),
                 notes=str(a.get("notes", "") or ""),
             ))
-        return cls(terms, codes, agents, lp, ap)
+        lex = cls(terms, codes, agents, lp, ap)
+        lex.contexte = str(data.get("contexte", "") or "").strip()
+        return lex
 
     # -- accès ----------------------------------------------------------------
     def code_map(self) -> dict[str, dict[int, RadioCode]]:
@@ -215,7 +219,7 @@ class Lexicon:
             if self.agents_path.exists():
                 existing = yaml.safe_load(self.agents_path.read_text(encoding="utf-8")) or {}
             existing["agents"] = [a.to_dict() for a in self.agents]
-            header = ("# Agents connus : matricule, nom RP, grade, surnoms oraux et empreinte vocale.\n"
+            header = ("# Participants connus : identifiant, nom, fonction, surnoms oraux et empreinte vocale.\n"
                       "# Fichier modifié par l'interface ; vous pouvez aussi l'éditer à la main.\n")
             self.agents_path.write_text(header + yaml.safe_dump(existing, allow_unicode=True, sort_keys=False),
                                         encoding="utf-8")

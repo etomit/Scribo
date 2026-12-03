@@ -51,6 +51,21 @@ async function loadSources() {
 }
 $("#btn-refresh").onclick = loadSources;
 
+// Type de réunion : en ligne (micro = vous + application = les autres) ou présentiel (micro seul, voix séparées)
+function applyMode() {
+  const room = $("#sel-mode").value === "presentiel";
+  $("#app-box").classList.toggle("hidden", room);
+  $("#pistes-box").classList.toggle("hidden", room);
+  $("#presentiel-aide").classList.toggle("hidden", !room);
+  $("#lbl-micro").textContent = room ? "Micro de la salle" : "Micro (piste « moi »)";
+  $("#kv-app").classList.toggle("hidden", room);
+  if (room) $("#en-source").value = "micro";   // en salle, les voix s'inscrivent au micro
+  try { localStorage.setItem("mode-reunion", $("#sel-mode").value); } catch (e) { /* stockage indisponible */ }
+}
+$("#sel-mode").onchange = applyMode;
+try { const m = localStorage.getItem("mode-reunion"); if (m) $("#sel-mode").value = m; } catch (e) {}
+applyMode();
+
 function setState(st) {
   const rec = st === "enregistrement" || st === "pause";
   $("#btn-start").disabled = rec || st === "arret";
@@ -181,7 +196,7 @@ async function poll() {
     majBanner(e);
     pcBanner(e.config_pc);
     $("#first-run").classList.toggle("hidden", e.moi_defini !== false);
-    $("#hotkeys").textContent = `Raccourcis (même en jeu) : ${prettyKey(e.raccourcis.demarrer_arreter)} = démarrer/arrêter · ${prettyKey(e.raccourcis.pause)} = pause`;
+    $("#hotkeys").textContent = `Raccourcis (même dans une autre application) : ${prettyKey(e.raccourcis.demarrer_arreter)} = démarrer/arrêter · ${prettyKey(e.raccourcis.pause)} = pause`;
     $("#chk-consent").checked = $("#chk-consent").checked || e.consentement;
     const s = e.session;
     if (s) {
@@ -209,7 +224,8 @@ $("#btn-start").onclick = async () => {
   try {
     await api("/api/reunion/demarrer", { method: "POST", json: {
       consentement: true, micro: $("#sel-micro").value, cible: $("#sel-cible").value, titre: $("#inp-titre").value,
-      micro_actif: $("#chk-mic").checked, application_active: $("#chk-app").checked, modele: $("#sel-modele").value } });
+      micro_actif: $("#chk-mic").checked, application_active: $("#chk-app").checked, modele: $("#sel-modele").value,
+      presentiel: $("#sel-mode").value === "presentiel" } });
   } catch (e) { logErr(e); }
 };
 $("#btn-pause").onclick = () => api("/api/reunion/pause", { method: "POST" }).catch(logErr);
@@ -279,7 +295,7 @@ async function showMeeting(id) {
 
     ${R ? `<div class="recap-box"><div class="row"><h3 style="flex:1;margin:0">${esc(R.modele_nom || "Récap")}</h3>
       ${R.riche ? "" : R.messages_discord.map((_, i) => `<button class="primary" data-discord="${i}">Copier pour Discord${nMsg > 1 ? ` (${i + 1}/${nMsg})` : ""}</button>`).join("")}
-      ${R.riche ? `<button id="mv-cad" title="Garde les couleurs d'origine de l'éditeur (CAD…)">Copier pour le CAD</button>` : ""}
+      ${R.riche ? `<button id="mv-cad" title="Garde les couleurs d'origine du document">Copier avec la mise en forme</button>` : ""}
       <button id="mv-gdoc" class="${R.riche ? "primary" : ""}">Copier pour Google Docs</button></div>
       ${R.riche ? `<div class="doc-paper">${R.riche}</div>` : `<div class="recap">${md(R.texte)}</div>`}
       ${nMsg > 1 && !R.riche ? `<p class="muted small">Découpé en ${nMsg} messages (limite Discord).</p>` : ""}</div>` : ""}
@@ -320,7 +336,7 @@ async function showMeeting(id) {
     v.querySelectorAll("[data-discord]").forEach((b) => b.onclick = () =>
       copyText(R.messages_discord[+b.dataset.discord], null).then(() => log("Récap copié : collez-le dans Discord (Ctrl+V)")));
     $("#mv-gdoc").onclick = () => copyText(R.texte, fixedColors(R.html)).then(() => log("Récap copié : collez-le dans Google Docs (Ctrl+V)"));
-    if ($("#mv-cad")) $("#mv-cad").onclick = () => copyText(R.texte, R.html).then(() => log("Document copié : collez-le dans le CAD (Ctrl+V)"));
+    if ($("#mv-cad")) $("#mv-cad").onclick = () => copyText(R.texte, R.html).then(() => log("Document copié : collez-le dans votre éditeur (Ctrl+V)"));
   }
   // renommage : une ligne par intervenant
   v.querySelectorAll(".spk").forEach((row) => {
@@ -351,7 +367,7 @@ async function showMeeting(id) {
   $("#mv-del").onclick = async () => { if (confirm("Supprimer définitivement cette réunion et ses enregistrements ?")) { await api(`/api/reunions/${eid}`, { method: "DELETE" }); loadMeetings(); v.innerHTML = ""; } };
 }
 
-// Couleurs par variable (« var(--hue-blue) », éditeurs Tiptap comme un CAD) remplacées par leur valeur, lue
+// Couleurs par variable (« var(--hue-blue) », éditeurs Tiptap) remplacées par leur valeur, lue
 // sur la feuille de l'interface (.doc-paper) : Google Docs ignore les variables CSS.
 function fixedColors(html) {
   if (!html || !html.includes("var(--")) return html;
@@ -404,13 +420,13 @@ function md(src) {
 // ------------------------------------------------------------------ agents
 async function loadAgents() {
   const list = await api("/api/agents");
-  $("#agents").innerHTML = list.map((a) => `<tr><td>${esc(a.matricule)}</td><td>${esc(a.nom)}${a.moi ? ' <span class="tag">moi</span>' : ""}</td><td>${esc(a.grade || "")}</td><td>${a.voix ? `✔ <span class="small muted">(${a.nb_echantillons})</span>` : (a.moi ? '<span class="small muted">piste micro</span>' : '<span class="tag warn">à inscrire</span>')}</td><td><button class="ghost" data-edit="${esc(a.id)}">Modifier</button><button class="ghost" data-del="${esc(a.id)}">✕</button></td></tr>`).join("");
+  $("#agents").innerHTML = list.map((a) => `<tr><td>${esc(a.matricule)}</td><td>${esc(a.nom)}${a.moi ? ' <span class="tag">moi</span>' : ""}</td><td>${esc(a.grade || "")}</td><td>${a.voix ? `✔ <span class="small muted">(${a.nb_echantillons})</span>` : (a.moi ? '<span class="small muted">piste micro (voix utile en présentiel)</span>' : '<span class="tag warn">à inscrire</span>')}</td><td><button class="ghost" data-edit="${esc(a.id)}">Modifier</button><button class="ghost" data-del="${esc(a.id)}">✕</button></td></tr>`).join("");
   document.querySelectorAll("[data-edit]").forEach((b) => b.onclick = () => {
     const a = list.find((x) => x.id === b.dataset.edit);
     $("#ag-orig").value = a.id; $("#ag-mat").value = a.matricule || ""; $("#ag-nom").value = a.nom || ""; $("#ag-grade").value = a.grade || "";
-    $("#ag-service").value = a.service || "LSPD"; $("#ag-unite").value = a.unite || ""; $("#ag-surnoms").value = (a.surnoms || []).join(", "); $("#ag-moi").checked = !!a.moi;
+    $("#ag-service").value = a.service || ""; $("#ag-unite").value = a.unite || ""; $("#ag-surnoms").value = (a.surnoms || []).join(", "); $("#ag-moi").checked = !!a.moi;
   });
-  document.querySelectorAll("[data-del]").forEach((b) => b.onclick = async () => { if (confirm("Supprimer cet agent et son empreinte vocale ?")) { await api("/api/agents/" + encodeURIComponent(b.dataset.del), { method: "DELETE" }); loadAgents(); } });
+  document.querySelectorAll("[data-del]").forEach((b) => b.onclick = async () => { if (confirm("Supprimer ce participant et son empreinte vocale ?")) { await api("/api/agents/" + encodeURIComponent(b.dataset.del), { method: "DELETE" }); loadAgents(); } });
 }
 $("#ag-new").onclick = () => { ["#ag-orig", "#ag-mat", "#ag-nom", "#ag-grade", "#ag-unite", "#ag-surnoms"].forEach((s) => $(s).value = ""); $("#ag-moi").checked = false; };
 $("#ag-save").onclick = async () => {
@@ -422,12 +438,12 @@ $("#ag-save").onclick = async () => {
 $("#en-source").onchange = () => $("#en-file").classList.toggle("hidden", $("#en-source").value !== "fichier");
 $("#en-go").onclick = async () => {
   const id = $("#ag-orig").value;
-  if (!id) { alert("Enregistrez ou sélectionnez d'abord l'agent (bouton Modifier)."); return; }
+  if (!id) { alert("Enregistrez ou sélectionnez d'abord le participant (bouton Modifier)."); return; }
   const fd = new FormData();
   fd.append("source", $("#en-source").value); fd.append("secondes", $("#en-sec").value);
   fd.append("cible", $("#sel-cible").value || ""); fd.append("micro", $("#sel-micro").value || "");
   if ($("#en-source").value === "fichier") { if (!$("#en-file").files[0]) { alert("Choisissez un fichier audio"); return; } fd.append("fichier", $("#en-file").files[0]); }
-  $("#en-msg").textContent = $("#en-source").value === "fichier" ? "Analyse…" : `Enregistrement : faites parler l'agent pendant ${$("#en-sec").value} s…`;
+  $("#en-msg").textContent = $("#en-source").value === "fichier" ? "Analyse…" : `Enregistrement : faites parler la personne pendant ${$("#en-sec").value} s…`;
   $("#en-go").disabled = true;
   try { const r = await api("/api/agents/" + encodeURIComponent(id) + "/voix", { method: "POST", body: fd }); $("#en-msg").textContent = `✔ Voix de ${r.agent} enregistrée (${r.parole_s} s de parole).`; loadAgents(); }
   catch (e) { $("#en-msg").textContent = "✖ " + e.message; }
@@ -566,9 +582,9 @@ async function showTemplate(id) {
     </div>
     <label>Consignes de rédaction${t.moteur === "trame" ? " (communes)" : ""}<textarea id="t-consignes" rows="${t.moteur === "parties" || t.moteur === "trame" ? 4 : 12}">${esc(t.consignes)}</textarea>
 </label>
-    <label class="check"><input type="checkbox" id="t-lexique" ${t.lexique_rp ? "checked" : ""}> Vocabulaire RP (lexique, codes radio)</label>
+    <label class="check"><input type="checkbox" id="t-lexique" ${t.lexique_rp ? "checked" : ""}> Vocabulaire métier (lexique, sigles)</label>
     <label class="check"><input type="checkbox" id="t-verbatim" ${t.verbatim ? "checked" : ""}> Mot pour mot (garde les « euh », répétitions et « … »)</label>
-    <label>Phrase d'amorce de la transcription<input id="t-amorce" value="${esc(t.amorce_whisper)}" placeholder="Ex. Entretien d'embauche au LSPD.">
+    <label>Phrase d'amorce de la transcription<input id="t-amorce" value="${esc(t.amorce_whisper)}" placeholder="Ex. Entretien d'embauche pour un poste de chef de projet.">
 </label>
     <div class="row buttons">
       <button id="t-save" class="primary" disabled>Enregistrer</button>
@@ -651,7 +667,7 @@ function savePrepSoon() {
 }
 $("#prep-doc").oninput = savePrepSoon; $("#prep-nom").oninput = savePrepSoon;
 $("#prep-copy").onclick = () => copyText($("#prep-doc").innerText, fixedColors($("#prep-doc").innerHTML)).then(() => log("Trame copiée : collez-la dans Google Docs (Ctrl+V)"));
-$("#prep-cad").onclick = () => copyText($("#prep-doc").innerText, $("#prep-doc").innerHTML).then(() => log("Trame copiée : collez-la dans le CAD (Ctrl+V)"));
+$("#prep-cad").onclick = () => copyText($("#prep-doc").innerText, $("#prep-doc").innerHTML).then(() => log("Trame copiée : collez-la dans votre éditeur (Ctrl+V)"));
 $("#prep-clear").onclick = async () => {
   if (!confirm("Effacer la préparation en cours ?")) return;
   await api("/api/preparation", { method: "DELETE" }); $("#prep-fiche").value = ""; $("#prep-nom").value = ""; updatePrepCard();

@@ -3,7 +3,8 @@
 Étapes (chacune publie sa progression sur le bus d'événements) :
   1. chargement des pistes brutes -> 16 kHz mono ;
   2. Whisper « final » (large-v3, beam 5, horodatage au mot) sur la piste micro et la piste application ;
-  3. diarisation pyannote de la piste application (repli : regroupement des empreintes par segment) ;
+  3. diarisation pyannote de la piste application, ou du micro en présentiel (repli : regroupement des
+     empreintes par segment) ;
   4. attribution des mots aux tours de parole, construction des segments par intervenant ;
   5. empreintes des groupes de voix -> agents inscrits (cosinus + algorithme hongrois),
      puis indices textuels (« ici 59 »…) pour les groupes inconnus ou faibles ;
@@ -265,6 +266,10 @@ def process_meeting(meeting_dir: Path, services, skip_asr: bool = False) -> dict
     meta["modele"], meta["modele_nom"] = template.id, template.nom
     me_label = services.me_label()
     me = lex.me()
+    # présentiel : une seule piste (le micro de la salle) où parlent tout le monde, vous compris ;
+    # en ligne : micro = vous, piste application = les autres
+    room = bool(meta.get("presentiel"))
+    voice_track = "micro" if room else "application"
     q: dict = {}
     pause_mark = 0.7 if template.verbatim else 0.0
 
@@ -295,8 +300,8 @@ def process_meeting(meeting_dir: Path, services, skip_asr: bool = False) -> dict
         prompt, hot = services.whisper_prompt(engine, template)
         wanted = cfg.asr.final.batch_size
         if engine.fit_batch(wanted) < wanted:
-            bus.publish("info", message="La carte graphique est très occupée (jeu ouvert ?) : transcription en mode "
-                                        "économe, plus lente. Fermer le jeu pendant le traitement l'accélère.")
+            bus.publish("info", message="La carte graphique est très occupée (application 3D ouverte ?) : transcription en mode "
+                                        "économe, plus lente. Fermer les applications gourmandes pendant le traitement l'accélère.")
         q["lots_asr"] = {}
         for name, stage in (("micro", "asr_micro"), ("application", "asr_application")):
             if name not in tracks:
@@ -312,12 +317,12 @@ def process_meeting(meeting_dir: Path, services, skip_asr: bool = False) -> dict
                                         ensure_ascii=False), encoding="utf-8")
     meta["asr_modele"] = cfg.asr.modele_final
 
-    # 3-5. intervenants de la piste application ----------------------------------------
+    # 3-5. intervenants de la piste à plusieurs voix (application, ou micro de la salle en présentiel) ------
     assignments: dict[str, Assignment] = {}
     app_segments: list[dict] = []
     cluster_embs: dict[str, np.ndarray] = {}
-    if "application" in tracks and asr_results.get("application"):
-        audio = tracks["application"]
+    if voice_track in tracks and asr_results.get(voice_track):
+        audio = tracks[voice_track]
         embedder = services.embedder()
         turns: list[Turn] = []
         prog.stage("diarisation", 0, "Séparation des voix (pyannote)")
@@ -329,21 +334,22 @@ def process_meeting(meeting_dir: Path, services, skip_asr: bool = False) -> dict
         except Exception as e:
             log.warning("pyannote indisponible (%s) : diarisation de repli", e)
             bus.publish("info", message=f"pyannote indisponible ({e}). Diarisation de repli par empreintes.")
-            turns = fallback_diarize(audio, asr_results["application"], embedder, cfg.locuteurs.seuil_similarite + 0.1)
+            turns = fallback_diarize(audio, asr_results[voice_track], embedder, cfg.locuteurs.seuil_similarite + 0.1)
             meta["diarisation"] = "repli-empreintes"
         finally:
             if diar is not None:
                 diar.unload()
         prog.stage("diarisation", 1.0)
 
-        app_segments = words_to_speaker_segments(asr_results["application"], turns, pause_mark=pause_mark)
-        prog.stage("locuteurs", 0, "Reconnaissance des agents inscrits")
+        app_segments = words_to_speaker_segments(asr_results[voice_track], turns, pause_mark=pause_mark)
+        prog.stage("locuteurs", 0, "Reconnaissance des participants inscrits")
         for spk in sorted({t.speaker for t in turns}):
             emb = embedder.embed(cluster_audio(audio, turns, spk))
             if emb is not None:
                 cluster_embs[spk] = emb
         store = services.voice_store()
-        voiceprints = {a: v for a, v in store.all().items() if not (me and a == me.id)}
+        # en présentiel, votre voix est dans la salle : votre empreinte sert aussi à vous reconnaître
+        voiceprints = {a: v for a, v in store.all().items() if room or not (me and a == me.id)}
         labels = services.agent_labels()
         assignments = assign_clusters(cluster_embs, voiceprints, labels, cfg.locuteurs.seuil_similarite,
                                       cfg.locuteurs.seuil_fort)
@@ -360,18 +366,24 @@ def process_meeting(meeting_dir: Path, services, skip_asr: bool = False) -> dict
         _number_unknowns(assignments, app_segments)
         for s in app_segments:
             a = assignments[s["cluster"]]
-            s.update(speaker=a.label, agent_id=a.agent_id, speaker_method=a.method, track="application")
+            s.update(speaker=a.label, agent_id=a.agent_id, speaker_method=a.method,
+                     track="salle" if room else "application")
         embedder.unload()
         # sauvegarde des empreintes de groupe (apprentissage lors d'un renommage)
         np.savez(meeting_dir / "groupes_voix.npz", **cluster_embs)
 
-    # micro = moi, toujours
-    mic_segments = words_to_speaker_segments(asr_results.get("micro", []), [Turn(0.0, duration + 1.0, "MICRO")],
-                                             pause_mark=pause_mark)
-    for seg in mic_segments:
-        seg.update(speaker=me_label, agent_id=me.id if me else None, speaker_method="micro", track="micro")
-    mic_segments, echoes = remove_mic_echo(mic_segments, app_segments)
-    q["echos_micro_supprimes"] = echoes
+    # en ligne : micro = moi, toujours (en présentiel, le micro a déjà été séparé par voix ci-dessus)
+    mic_segments: list[dict] = []
+    if not room:
+        mic_segments = words_to_speaker_segments(asr_results.get("micro", []), [Turn(0.0, duration + 1.0, "MICRO")],
+                                                 pause_mark=pause_mark)
+        for seg in mic_segments:
+            seg.update(speaker=me_label, agent_id=me.id if me else None, speaker_method="micro", track="micro")
+        mic_segments, echoes = remove_mic_echo(mic_segments, app_segments)
+        q["echos_micro_supprimes"] = echoes
+    elif me is not None and not any(a.agent_id == me.id for a in assignments.values()):
+        bus.publish("info", message="Présentiel : votre voix n'a pas été reconnue. Inscrivez-la dans « Participants & "
+                                    "voix » (ou renommez-vous dans la réunion : Scribo l'apprendra).")
 
     segments = sorted(mic_segments + app_segments, key=lambda s: s["start"])
     for i, s in enumerate(segments):
@@ -411,8 +423,9 @@ def process_meeting(meeting_dir: Path, services, skip_asr: bool = False) -> dict
 
     # 8. compte rendu ------------------------------------------------------------------
     assign_dump = {k: asdict(v) for k, v in assignments.items()}
-    assign_dump["MICRO"] = {"cluster": "MICRO", "agent_id": me.id if me else None, "label": me_label,
-                            "score": 1.0, "method": "micro"}
+    if not room:
+        assign_dump["MICRO"] = {"cluster": "MICRO", "agent_id": me.id if me else None, "label": me_label,
+                                "score": 1.0, "method": "micro"}
     _write_json(meeting_dir / "locuteurs.json", assign_dump)
     participants = participants_stats(segments, lex, assign_dump)
     meta["titre_date"] = meta.get("titre_date") or meeting_dir.name

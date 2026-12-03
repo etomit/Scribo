@@ -94,10 +94,17 @@ def build(ref: str, version: str, dist: Path, iscc: str | None, src: Path) -> tu
     _run("git", "archive", "--format=tar", "-o", str(tar), ref)
     shutil.unpack_archive(str(tar), str(src))
     tar.unlink()
-    # README destiné aux utilisateurs (publication/README.md) à la place du README technique de développement
-    r = subprocess.run(["git", "show", f"{ref}:publication/README.md"], cwd=ROOT, capture_output=True)
-    if r.returncode == 0 and r.stdout:
-        (src / "README.md").write_bytes(r.stdout)
+    # Vitrine publique (publication/README.md en anglais, README.fr.md) à la place du README technique, et
+    # réglages par défaut publics (publication/defauts/ : config.yaml, lexique, participants) à la place des
+    # fichiers personnels du dépôt de développement.
+    overlay = {f"publication/{n}": n for n in ("README.md", "README.fr.md")}
+    listing = _run("git", "-c", "core.quotepath=false", "ls-tree", "-r", "--name-only", ref, "--", "publication/defauts")
+    overlay.update({f: f[len("publication/defauts/"):] for f in listing.splitlines() if f.strip()})
+    for git_path, rel in overlay.items():
+        r = subprocess.run(["git", "show", f"{ref}:{git_path}"], cwd=ROOT, capture_output=True)
+        if r.returncode == 0 and r.stdout:
+            (src / rel).parent.mkdir(parents=True, exist_ok=True)
+            (src / rel).write_bytes(r.stdout)
     sign = signer_command()
     if sign:   # exécutables du programme signés AVANT le manifeste (empreintes = fichiers signés)
         for exe in src.rglob("*.exe"):

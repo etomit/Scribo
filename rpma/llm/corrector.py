@@ -21,15 +21,12 @@ from .client import LLMError, OllamaClient
 
 log = logging.getLogger(__name__)
 
-SYSTEM = """Tu es correcteur de transcriptions automatiques de réunions de police dans un jeu de rôle (serveur GTA RP « Baylife » : LSPD, LSSD, EMS, codes radio…).
+SYSTEM = """Tu es correcteur de transcriptions automatiques de réunions{contexte}.
 On te donne des segments numérotés issus de la reconnaissance vocale, un LEXIQUE officiel et des EXTRAITS de documents internes.
 
 Ta seule mission : corriger les erreurs de RECONNAISSANCE VOCALE évidentes :
-- sigles, noms d'agents, lieux, unités, grades mal transcrits -> forme exacte du lexique ;
-- codes radio écrits en lettres ou déformés -> forme « 10-13 », « 11-44 », « Code 4 », « Signal 100 ».
-  Attention : « 10-7 / 10-8 / 10-9 » se prononcent « dix-sept / dix-huit / dix-neuf ». Ne transforme un
-  nombre 17/18/19 en code que si le contexte radio est clair (« je passe 17 » -> « je passe 10-7 »).
-- mots homophones manifestement faux vu le contexte.
+- sigles, noms de personnes, produits, lieux, équipes, fonctions mal transcrits -> forme exacte du lexique ;
+{codes}- mots homophones manifestement faux vu le contexte.
 
 Interdits :
 - reformuler, résumer, raccourcir, réordonner, corriger le style ou la grammaire orale ;
@@ -39,6 +36,18 @@ Interdits :
 
 Réponds en JSON : {"corrections": [{"id": <numéro>, "texte": "<segment corrigé complet>", "raison": "<courte>"}]}.
 Ne liste que les segments réellement modifiés. Liste vide si rien à corriger."""
+
+CODES_RULE = """- codes radio écrits en lettres ou déformés -> forme « 10-13 », « 11-44 », « Code 4 », « Signal 100 ».
+  Attention : « 10-7 / 10-8 / 10-9 » se prononcent « dix-sept / dix-huit / dix-neuf ». Ne transforme un
+  nombre 17/18/19 en code que si le contexte radio est clair (« je passe 17 » -> « je passe 10-7 »).
+"""
+
+
+def system_prompt(lex: Lexicon) -> str:
+    """Consigne du correcteur, adaptée au contexte et aux codes déclarés dans lexique.yaml."""
+    ctx = f" ({lex.contexte})" if getattr(lex, "contexte", "") else ""
+    return SYSTEM.replace("{contexte}", ctx).replace("{codes}", CODES_RULE if lex.codes else "")
+
 
 SCHEMA = {
     "type": "object",
@@ -197,7 +206,7 @@ def correct_segments(segments: list[dict], lex: Lexicon, llm: OllamaClient, rag=
         user = (f"LEXIQUE :\n{lexicon_context(lex, body)}\n\nEXTRAITS DE DOCUMENTS :\n{refs or '(aucun)'}\n\n"
                 f"SEGMENTS À RELIRE :\n{body}")
         try:
-            res = llm.chat_json(SYSTEM, user, SCHEMA, temperature=0.0)
+            res = llm.chat_json(system_prompt(lex), user, SCHEMA, temperature=0.0)
         except LLMError as e:
             log.warning("Relecture LLM ignorée pour le morceau %d : %s", n, e)
             continue

@@ -13,7 +13,7 @@ from typing import Callable
 
 from .model import Lexicon
 
-_INTRO = "Réunion de service du LSPD à Los Santos."
+_INTRO = "Réunion de travail."
 
 
 # Approximation si le tokenizer Whisper n'est pas disponible (≈ 1 jeton / 3 caractères en français).
@@ -39,7 +39,7 @@ def build_prompt(lex: Lexicon, max_tokens: int = 200, hotword_share: float = 0.3
         hot_items.append(item)
     hotwords = ", ".join(hot_items)
 
-    # --- prompt naturel : agents, unités, lieux, termes
+    # --- prompt naturel : participants, équipes, lieux, termes
     agents = [a.nom for a in lex.agents if a.nom]
     surnoms = [s for a in lex.agents for s in a.surnoms if len(s) > 2]
     by_prio = sorted(lex.terms, key=lambda t: -t.priorite)
@@ -66,9 +66,10 @@ def build_prompt(lex: Lexicon, max_tokens: int = 200, hotword_share: float = 0.3
             parts.append(prefix + ", ".join(chosen) + suffix)
 
     add_list("Présents : ", agents)
-    try_add("Codes radio : 10-4, 10-8, 10-7, 10-13, 10-20, 10-32, Code 4.")
+    if lex.codes:  # codes déclarés dans lexique.yaml (« codes_radio ») : montrés sous leur forme écrite
+        add_list("Codes : ", [c.code for c in sorted(lex.codes, key=lambda c: -c.priorite)])
     add_list("Lieux : ", lieux)
-    add_list("Unités : ", unites)
+    add_list("Équipes : ", unites)
     add_list("Termes : ", autres)
     add_list("Surnoms : ", surnoms)
     return " ".join(parts), hotwords

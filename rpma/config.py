@@ -14,11 +14,12 @@ from .env import project_root
 DEFAULTS: dict[str, Any] = {
     "general": {"dossier_reunions": "reunions", "dossier_knowledge": "knowledge",
                 "dossier_donnees": "data", "nom_moi": "Moi",
-                "modele_defaut": "recap_sergents"},
+                "modele_defaut": "compte_rendu_simple"},
     "audio": {
         "micro": {"peripherique": None, "api": "Windows WASAPI", "gain_db": 0},
-        "application": {"cible": "fivem", "profils": {
-            "fivem": {"libelle": "FiveM / GTA V", "motifs": [r"^FiveM.*\.exe$", r"^GTA5\.exe$"]},
+        "application": {"cible": "teams", "profils": {
+            "teams": {"libelle": "Microsoft Teams", "motifs": [r"^ms-teams\.exe$", r"^Teams\.exe$"]},
+            "zoom": {"libelle": "Zoom", "motifs": [r"^Zoom\.exe$"]},
             "discord": {"libelle": "Discord", "motifs": [r"^Discord(PTB|Canary)?\.exe$"]},
         }, "frequence": 48000, "canaux": 2, "reconnexion_auto": True},
         "format_brut": "flac",

@@ -3,7 +3,7 @@
 Valeurs fixées à partir des mesures sur la machine de référence (RTX 4080 SUPER 16 Go, Ryzen 7 7800X3D,
 64 Go, docs/BENCHMARKS.md) :
   - Whisper large-v3 (float16) : quelques Go de VRAM pendant la transcription ;
-  - LLM gemma4:12b (récap) : ~9,4 Go de VRAM avec 16 k de contexte ; FiveM ouvert en prend ~6 Go.
+  - LLM gemma4:12b (récap) : ~9,4 Go de VRAM avec 16 k de contexte ; une application 3D ouverte peut en prendre ~6 Go.
     Sous ~12 Go de VRAM, une partie du LLM passe sur le processeur : le récap devient bien plus lent ;
   - disque : modèles ≈ 9 Go + LLM ≈ 8 Go + Python/PyTorch ≈ 6 Go + réunions (FLAC ≈ 0,7 Go / heure).
 Référence mesurée : réunion d'1 h -> transcription + récap en ~4-5 min sur la config recommandée.
@@ -30,7 +30,7 @@ TOLERANCE = 0.94               # une barrette de 16 Go est vue comme ~15,8 Go : 
 REFERENCE = "RTX 4080 SUPER 16 Go, Ryzen 7 7800X3D, 64 Go : réunion d'1 h traitée en ~4-5 min"
 
 CONSEQUENCES = {
-    "vram_go": "récap plus lent, manque de mémoire possible avec le jeu ouvert",
+    "vram_go": "récap plus lent, manque de mémoire possible avec des applications gourmandes ouvertes",
     "ram_go": "ralentissements ou plantages possibles",
     "coeurs": "traitement plus lent",
     "disque_go": "place insuffisante pour les modèles",
@@ -41,7 +41,7 @@ def requirements_text(markdown: bool = True) -> str:
     """Tableau minimum / recommandé (page de téléchargement, README)."""
     rows = [("Système", "Windows 10 (2004) ou 11, 64 bits", "Windows 11"),
             ("Carte graphique", f"NVIDIA, pilote récent (CUDA ≥ {MIN_CUDA})", "NVIDIA RTX série 30/40/50")]
-    rows += [(label, f"{mn} {u}", f"{rc} {u}" + (" (16 Go idéal pour garder le jeu ouvert)" if k == "vram_go" else "")
+    rows += [(label, f"{mn} {u}", f"{rc} {u}" + (" (16 Go idéal avec des applications gourmandes ouvertes)" if k == "vram_go" else "")
               + (" sur SSD" if k == "disque_go" else ""))
              for k, label, mn, rc, u in REQUIREMENTS]
     if not markdown:
@@ -91,7 +91,7 @@ def evaluate(info: dict) -> dict:
     if info.get("windows_build") is not None and info["windows_build"] < MIN_WINDOWS_BUILD:
         problems.append({"critere": "windows", "niveau": "incompatible",
                          "message": f"Windows trop ancien (build {info['windows_build']}, il faut Windows 10 2004 ou plus) : "
-                                    "la capture du son du jeu est impossible"})
+                                    "la capture du son de l'application est impossible"})
     if not info.get("nvidia"):
         problems.append({"critere": "gpu", "niveau": "incompatible",
                          "message": "Aucune carte graphique NVIDIA détectée : la transcription et le récap ne peuvent pas "

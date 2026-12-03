@@ -50,20 +50,21 @@ class Services:
             self.normalizer.rebuild(lex)
             self._prompt_cache = None
             self.bus.publish("info", message=f"Lexique rechargé : {len(lex.terms)} termes, {len(lex.codes)} codes, "
-                                             f"{len(lex.agents)} agents")
+                                             f"{len(lex.agents)} participants")
 
     def whisper_prompt(self, engine=None, template=None) -> tuple[str, str]:
-        """(initial_prompt, hotwords) de Whisper. Modèle hors RP : seulement sa phrase d'amorce."""
+        """(initial_prompt, hotwords) de Whisper. Modèle sans lexique : seulement sa phrase d'amorce."""
         verbatim = template is not None and template.verbatim
         if template is not None and not template.lexique_rp:
             return ((template.amorce_whisper or "") + (" " + DISFLUENT if verbatim else "")).strip(), ""
         intro = template.amorce_whisper if template is not None and template.amorce_whisper else None
         if verbatim:
-            intro = ((intro or "Entretien au LSPD.") + " " + DISFLUENT)
+            intro = ((intro or "Entretien.") + " " + DISFLUENT)
         with self._lock:
             key = intro or ""
             if self._prompt_cache is None or self._prompt_cache_key != key:
                 counter = engine.count_tokens if engine is not None and engine.loaded else None
+                intro = intro or (self.lexicon.contexte + "." if self.lexicon.contexte else None)
                 kw = {"intro": intro} if intro else {}
                 self._prompt_cache = build_prompt(self.lexicon, self.cfg.asr.prompt.max_tokens, count_tokens=counter, **kw)
                 self._prompt_cache_key = key

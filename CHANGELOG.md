@@ -2,7 +2,13 @@
 
 Scribo se met à jour tout seul au lancement (si Internet répond). Voici ce qui a changé à chaque version.
 
-## Prochaine version (en préparation)
+## 1.4.2 — 3 décembre 2026
+**Réunions en présentiel**
+- Nouveau choix « Type de réunion » : *En ligne* (micro + application, comme avant) ou *En présentiel* (micro
+  seul). En salle, tout le monde parle dans le même micro : Scribo sépare les voix de cette piste et reconnaît
+  chaque participant inscrit, vous compris (inscrivez aussi votre voix, ou renommez-vous une fois : Scribo
+  l'apprend). Le raccourci clavier reprend le dernier type de réunion choisi.
+
 **Scribo s'ouvre à tous les usages professionnels**
 - Présentation générale : réunions d'équipe, comités de direction, entretiens, appels clients.
 - Applications proposées par défaut : Microsoft Teams, Zoom, navigateur (Google Meet, Teams web…) et Discord.
