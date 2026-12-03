@@ -3,39 +3,45 @@
 general:
   # Dossier des comptes rendus (un sous-dossier AAAA-MM-JJ_HHMM par réunion)
   dossier_reunions: reunions
-  # Lexique, agents, documents de référence, empreintes vocales
+  # Lexique, participants, documents de référence, empreintes vocales
   dossier_knowledge: knowledge
   # Données internes (index vectoriel, journaux)
   dossier_donnees: data
-  # Nom affiché pour la piste micro si aucun agent n'a « moi: true » dans agents.yaml
+  # Nom affiché pour la piste micro si aucun participant n'a « moi: true » dans agents.yaml
   nom_moi: Moi
   # Modèle de compte rendu proposé par défaut (onglet « Modèles » de l'interface)
-  modele_defaut: recap_sergents
+  modele_defaut: compte_rendu_simple
 
 # -----------------------------------------------------------------------------
 audio:
   micro:
     # Nom (ou partie du nom) du micro ; null ou introuvable = micro par défaut de Windows
-    peripherique: "RODE NT-USB"
-    # WASAPI : partage le micro avec Discord / FiveM
+    peripherique: null
+    # WASAPI : partage le micro avec Teams, Zoom, Discord…
     api: "Windows WASAPI"
     # Gain logiciel appliqué à l'enregistrement (dB). 0 = inchangé.
     gain_db: 0
   application:
-    # Cible par défaut : fivem | discord | pid:1234 | exe:NomDuProgramme.exe
-    cible: fivem
+    # Cible par défaut : teams | zoom | discord | navigateur | pid:1234 | exe:NomDuProgramme.exe
+    cible: teams
     # Motifs (regex) des exécutables ; les processus enfants sont capturés aussi
     profils:
-      fivem:
-        libelle: "FiveM / GTA V"
-        motifs: ['^FiveM.*\.exe$', '^GTA5\.exe$', '^GTA5_Enhanced\.exe$']
+      teams:
+        libelle: "Microsoft Teams"
+        motifs: ['^ms-teams\.exe$', '^Teams\.exe$']
+      zoom:
+        libelle: "Zoom"
+        motifs: ['^Zoom\.exe$']
+      navigateur:
+        libelle: "Navigateur (Google Meet, Teams web…)"
+        motifs: ['^chrome\.exe$', '^msedge\.exe$', '^firefox\.exe$']
       discord:
         libelle: "Discord"
         motifs: ['^Discord(PTB|Canary)?\.exe$']
     # Format demandé au module natif (Windows convertit si besoin)
     frequence: 48000
     canaux: 2
-    # Reprend la capture si le jeu redémarre
+    # Reprend la capture si l'application redémarre
     reconnexion_auto: true
   # Format des pistes brutes conservées pour retraitement : flac (compact) ou wav
   format_brut: flac
@@ -75,7 +81,7 @@ lexique:
 rag:
   # Embeddings multilingues
   modele_embeddings: BAAI/bge-m3
-  # cpu pendant les réunions pour ne pas prendre de VRAM au jeu ; cuda pour la réindexation
+  # cpu pendant les réunions pour laisser la VRAM aux autres applications ; cuda pour la réindexation
   device: auto
   taille_morceau: 900
   recouvrement: 150
@@ -89,7 +95,7 @@ locuteurs:
   diarisation_modele: pyannote/speaker-diarization-community-1
   # Empreintes vocales : speechbrain (ECAPA) | pyannote (WeSpeaker ResNet34)
   empreinte: speechbrain
-  # Similarité cosinus minimale pour reconnaître un agent inscrit
+  # Similarité cosinus minimale pour reconnaître un participant inscrit
   seuil_similarite: 0.45
   # Au-delà : correspondance « forte », jamais remplacée par un indice textuel
   seuil_fort: 0.62
@@ -135,7 +141,7 @@ interface:
   # En AZERTY, Ctrl+Alt = AltGr : AltGr+N et AltGr+P ne tapent aucun caractère.
   raccourci_demarrer_arreter: ctrl+alt+n
   raccourci_pause: ctrl+alt+p
-  # Bip de confirmation des raccourcis (utile en jeu)
+  # Bip de confirmation des raccourcis (utile quand Scribo est en arrière-plan)
   bip: true
 
 # -----------------------------------------------------------------------------
@@ -143,7 +149,7 @@ performance:
   # Mesure CPU/GPU/VRAM pendant la session (fichier perf.csv dans la réunion)
   surveiller: true
   intervalle_s: 2
-  # Priorité processus « inférieure à la normale » pour ne pas gêner le jeu
+  # Priorité processus « inférieure à la normale » pour ne pas gêner vos autres applications
   priorite_basse: true
   # Threads CPU max pour les calculs (VAD, rééchantillonnage, embeddings)
   threads_cpu: 4

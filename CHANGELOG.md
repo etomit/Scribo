@@ -2,6 +2,17 @@
 
 Scribo se met à jour tout seul au lancement (si Internet répond). Voici ce qui a changé à chaque version.
 
+## Prochaine version (en préparation)
+**Scribo s'ouvre à tous les usages professionnels**
+- Présentation générale : réunions d'équipe, comités de direction, entretiens, appels clients.
+- Applications proposées par défaut : Microsoft Teams, Zoom, navigateur (Google Meet, Teams web…) et Discord.
+- Onglet « Participants & voix » (identifiant, nom, fonction, service, équipe) à la place du vocabulaire propre
+  à une communauté.
+- Lexique d'exemple orienté entreprise (CODIR, KPI, RGPD…) et nouvelle clé `contexte` dans `lexique.yaml` :
+  une phrase qui décrit vos réunions, reprise par la transcription et par la relecture de l'IA.
+- Les codes radio ne sont plus ajoutés d'office : seuls ceux déclarés dans votre lexique sont utilisés.
+- Documentation en anglais et en français, licence MIT.
+
 ## 1.4.0 — 27 novembre 2026
 **Entretiens** (corrigés après un entretien réel de 23 min)
 - **Relances** : elles étaient presque toutes perdues. L'IA indique seulement où chaque question de la trame a

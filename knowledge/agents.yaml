@@ -1,11 +1,12 @@
-# Agents connus : matricule, nom RP, grade, surnoms oraux et empreinte vocale.
-# Fichier modifié par l'interface (onglet « Agents & voix ») ; vous pouvez aussi l'éditer à la main.
+# Participants connus : identifiant, nom, fonction, surnoms oraux et empreinte vocale.
+# Fichier modifié par l'interface (onglet « Participants & voix ») ; vous pouvez aussi l'éditer à la main.
 #
-#   matricule : numéro annoncé en radio (« 59 de Dispatch »)
-#   nom       : nom RP complet, tel qu'il doit apparaître dans le récap
+#   matricule : identifiant court (initiales, n° d'employé…)
+#   nom       : nom complet, tel qu'il doit apparaître dans le compte rendu
+#   grade     : fonction (Manager, Chef de projet…)
 #   surnoms   : façons de l'appeler à l'oral (prénom, diminutif…)
-#   empreinte : créé automatiquement par « Enregistrer la voix » (knowledge/voix/<matricule>.npy)
-#   moi: true : VOUS (piste micro). Un seul agent doit avoir moi: true.
+#   empreinte : créé automatiquement par « Enregistrer la voix » (knowledge/voix/<identifiant>.npy)
+#   moi: true : VOUS (piste micro). Un seul participant doit avoir moi: true.
 #
-# Commencez par vous ajouter (case « C'est moi »), puis les agents de votre service.
+# Commencez par vous ajouter (case « C'est moi »), puis vos collègues.
 agents: []
